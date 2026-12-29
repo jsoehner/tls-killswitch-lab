@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tls-killswitch-lab"
+version = "0.1.0"
+description = "Runtime TLS 1.3 kill switch with atomic TLS 1.2 (PFS) fallback, isolated canary probing, OpenFeature flags, and hash-chained audit logging."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+authors = [
+    {name = "Jeff Soehner", email = "jsoehner@the-techy.com"},
+]
+keywords = ["tls", "tls-1-3", "tls-1-2", "pfs", "kill-switch", "openfeature", "security", "audit-log"]
+dependencies = [
+    "cryptography>=42.0.0",
+]
+
+[project.optional-dependencies]
+openfeature = [
+    "openfeature-sdk>=0.7.0",
+]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+tlsctl = "tls_killswitch.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tls_killswitch = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"

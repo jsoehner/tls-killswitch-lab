@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime ephemeral artifacts (never commit keys or live logs)
+.runtime_certs/
+logs/*.jsonl
+*.key
+*.pem
+*.crt
+*.p12
+*.env
+.env
+.env.*
+
+# Generated BOM outputs (CI publishes docs/security/CRYPTOGRAPHIC_AUDIT.md)
+oss/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

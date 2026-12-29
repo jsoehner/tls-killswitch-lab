@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TLS 1.3 Kill Switch Lab — Interactive Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>TLS 1.3 Kill Switch Lab</h1>
+      <p class="subtitle">Zero-restart TLS 1.3 &harr; TLS 1.2 (PFS-only) fallback with isolated canary probing &amp; SHA-256 audit chaining</p>
+    </div>
+    <div class="header-links">
+      <a href="/metrics" target="_blank" rel="noopener noreferrer" class="btn-link">Prometheus /metrics</a>
+      <span id="state-badge" class="badge badge-loading">Loading…</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="grid-metrics">
+      <article class="card">
+        <div class="label">Active TLS Profile</div>
+        <div id="metric-profile" class="value">—</div>
+        <div id="metric-gen" class="hint">Context generation: —</div>
+      </article>
+      <article class="card">
+        <div class="label">Last Wire Negotiation</div>
+        <div id="metric-proto" class="value">—</div>
+        <div id="metric-cipher" class="hint">—</div>
+      </article>
+      <article class="card">
+        <div class="label">Upstream Dependency</div>
+        <div id="metric-upstream" class="value">—</div>
+        <div id="metric-failures" class="hint">Consecutive failures: 0 / 3</div>
+      </article>
+      <article class="card">
+        <div class="label">Canary Readiness</div>
+        <div id="metric-canary" class="value">0 / 3</div>
+        <div id="metric-audit-health" class="hint">Audit chain: verifying…</div>
+      </article>
+    </section>
+
+    <section class="card controls-panel">
+      <h2>Interactive 6-Stage Lifecycle Controls</h2>
+      <p class="panel-note">Walk through an upstream TLS 1.3 outage, observe automatic circuit-breaker fallback to strict TLS 1.2 (ECDHE + AEAD), verify isolated canary probes, and safely reintroduce TLS 1.3.</p>
+      <div class="controls-row">
+        <button id="btn-request" class="btn btn-primary">1. Send Live TLS Request</button>
+        <button id="btn-break-upstream" class="btn btn-danger">2. Break Upstream TLS 1.3</button>
+        <button id="btn-trip" class="btn btn-warning">3. Manual Kill Switch Trip</button>
+        <button id="btn-heal-upstream" class="btn btn-secondary">4. Remediate Upstream TLS 1.3</button>
+        <button id="btn-probe" class="btn btn-info">5. Run TLS 1.3 Canary Probe</button>
+        <button id="btn-restore" class="btn btn-success">6. Reintroduce TLS 1.3</button>
+      </div>
+      <div id="action-banner" class="banner hidden" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Tamper-Evident Audit Log (SHA-256 Hash Chain)</h2>
+        <button id="btn-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Seq</th>
+              <th>Event</th>
+              <th>State Transition</th>
+              <th>Wire Protocol / Cipher</th>
+              <th>Actor</th>
+              <th>Reason</th>
+              <th>Hash (prefix)</th>
+            </tr>
+          </thead>
+          <tbody id="audit-body">
+            <tr><td colspan="7" class="muted">Loading audit records…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

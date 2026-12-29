@@ -1,0 +1,30 @@
+{
+  "$schema": "https://flagd.dev/schema/v0/flags.json",
+  "flags": {
+    "tls-1-3-kill-switch": {
+      "state": "ENABLED",
+      "defaultVariant": "tls13_enforced",
+      "variants": {
+        "tls13_enforced": false,
+        "tls12_pfs_fallback": true
+      }
+    },
+    "tls-auto-trip-threshold": {
+      "state": "ENABLED",
+      "defaultVariant": "default",
+      "variants": {
+        "default": 3,
+        "aggressive": 1,
+        "relaxed": 5
+      }
+    },
+    "tls-canary-required-passes": {
+      "state": "ENABLED",
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": 3,
+        "strict": 5
+      }
+    }
+  }
+}

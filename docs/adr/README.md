@@ -1,0 +1,20 @@
+# Architecture Decision Records (ADRs)
+
+This directory tracks significant architectural and cryptographic security decisions for **`tls-killswitch-lab`** using lightweight Markdown ADR (MADR) format.
+
+## Index of Architectural Decisions
+
+| ADR | Title | Status | Summary |
+| :--- | :--- | :--- | :--- |
+| [ADR-0001](0001-openfeature-kill-switch-and-atomic-sslcontext-hot-swap.md) | OpenFeature Kill Switch & Atomic `SSLContext` Hot-Swap | Accepted | Decouples TLS fallback control from process restarts using CNCF OpenFeature-compatible hot-reloading flags and locked `SSLContext` pointer swaps. |
+| [ADR-0002](0002-strict-tls12-pfs-fallback-floor-and-downgrade-guardrails.md) | Strict TLS 1.2 (PFS) Fallback Floor & Downgrade Guardrails | Accepted | Pins fallback to `TLSv1.2..TLSv1.2` with an explicit 6-suite `ECDHE` + AEAD allowlist and blocks TLS 1.0/1.1, Static RSA, CBC, RC4, and SHA-1. |
+| [ADR-0003](0003-canary-probing-before-tls13-reintroduction.md) | Isolated Canary Probing Before TLS 1.3 Reintroduction | Accepted | Requires 3/3 consecutive isolated TLS 1.3 health probes to succeed before live traffic can be promoted back from TLS 1.2 PFS fallback. |
+| [ADR-0004](0004-hash-chained-audit-logging-and-security-headers.md) | Hash-Chained Audit Logging & Defense-in-Depth Headers | Accepted | Uses append-only SHA-256 hash-chained JSONL audit records, optional bearer-token API protection, and strict HTTP security headers. |
+
+## Compliance Gate
+
+Run the automated ADR Gatekeeper locally or in CI:
+
+```bash
+python3 scripts/adr_gatekeeper.py
+```

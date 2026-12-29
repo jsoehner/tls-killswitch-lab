@@ -1,0 +1,130 @@
+# tls-killswitch-lab — Runtime TLS 1.3 Kill Switch & TLS 1.2 (PFS) Fallback
+
+An educational, real-wire reference lab demonstrating how to **install, trigger, monitor, and cryptographically audit** a zero-restart **TLS 1.3 kill switch** that safely falls back to **TLS 1.2 with strict Perfect Forward Secrecy (ECDHE + AEAD only)**, probes remediated upstreams with **isolated TLS 1.3 canary checks**, and reintroduces **TLS 1.3** once healthy.
+
+![TLS 1.3 Kill Switch Architecture](docs/images/tls-killswitch-architecture.png)
+
+---
+
+## Why This Project Exists
+
+Rolling out strict TLS 1.3 occasionally hits real-world regressions: ossified middleboxes, legacy vendor load balancers, HSM firmware bugs, or broken partner proxies. Without a pre-installed kill switch, teams face a bad choice:
+
+- Leave the outage running while waiting for a full container rebuild and restart, **or**
+- Perform an ad-hoc rollback that accidentally re-enables **TLS 1.0/1.1**, **Static RSA (`kRSA`)**, or **CBC/SHA-1**.
+
+`tls-killswitch-lab` solves both problems on real TCP/OpenSSL sockets with zero restarts, hard downgrade guardrails, isolated canary recovery, and tamper-evident SHA-256 audit logs.
+
+---
+
+## Key Capabilities
+
+| Capability | Implementation | Why It Matters |
+| :--- | :--- | :--- |
+| **Atomic Zero-Restart Hot-Swap** | `DynamicSslContextManager` (`tls_policy.py`) | Swaps `ssl.SSLContext` references under an `RLock`; in-flight sockets drain cleanly. |
+| **Hard TLS 1.2 (PFS) Floor** | Explicit 6-suite `ECDHE` + AEAD allowlist, `min=1.2, max=1.2` | Prevents `kRSA`, CBC, RC4, 3DES, SHA-1, and TLS 1.0/1.1—and avoids the OpenSSL `!RSA` footgun. |
+| **3 Trigger Paths** | Circuit breaker (3x errors), Manual CLI/API, `config/flags.json` hot-reload | Supports automated failover, incident-response overrides, and GitOps control. |
+| **CNCF OpenFeature Ready** | `FileBackedKillSwitchProvider` + `config/flagd.json` | Uses `openfeature-sdk` when installed; seamless stdlib fallback otherwise. |
+| **Isolated TLS 1.3 Canary Probes** | Disposable `TLS_1_3_STRICT` context (`3/3` consecutive pass gate) | Verifies upstream remediation *without* exposing live TLS 1.2 traffic to flapping. |
+| **Tamper-Evident Audit Log** | SHA-256 hash-chained JSONL (`audit_log.py`) | Detects edits, insertions, or deletions for SOC 2 / PCI-DSS / incident forensics. |
+| **Interactive Console & Metrics** | Stdlib HTTP dashboard (`:8080`) + Prometheus `/metrics` | Strict CSP, HSTS, `nosniff`, `DENY` headers; optional `TLS_KILLSWITCH_ADMIN_TOKEN`. |
+
+---
+
+## Quickstart
+
+### 1. Run the 6-Stage Real-Wire Demo (Zero External Setup)
+
+```bash
+./run_demo.sh
+```
+
+Executes an ephemeral ECDSA P-384 Root CA + real multi-threaded local OpenSSL server through all 6 stages:
+1. Healthy `TLSv1.3` (`TLS_AES_256_GCM_SHA384`, `PFS=True`)
+2. Upstream regression (`tls13_broken`) → 3x real `TLSV1_ALERT_PROTOCOL_VERSION` errors → **auto-trip**
+3. Safe fallback traffic on `TLSv1.2` (`ECDHE-ECDSA-AES256-GCM-SHA384`, `PFS=True`) — **zero restart**
+4. Isolated TLS 1.3 canary probe fails; premature `reintroduce_tls13()` **blocked by policy**
+5. Upstream remediated (`tls13_healthy`) → **3/3 isolated TLS 1.3 canary probes pass**
+6. Promoted back to `TLSv1.3`; **SHA-256 audit hash chain verified `VALID`**
+
+Pass `--json` for structured machine-readable output or `--key-algorithm rsa-4096` to test the RSA-4096 fallback PKI profile.
+
+### 2. Launch the Interactive Educational Dashboard
+
+```bash
+PYTHONPATH=src python3 -m tls_killswitch.cli serve --port 8080 --upstream-port 19443
+```
+
+Open `http://127.0.0.1:8080` to click through fault injection, manual/auto tripping, isolated canary probes, Prometheus metrics (`/metrics`), and live hash-chained audit inspection.
+
+### 3. Run with Docker Compose + CNCF `flagd`
+
+```bash
+docker compose up --build
+```
+
+### 4. Operate via `tlsctl` CLI
+
+```bash
+# Inspect live policy & audit chain integrity
+PYTHONPATH=src python3 -m tls_killswitch.cli status
+
+# Engage fallback via hot-reloaded flag file (no restart)
+PYTHONPATH=src python3 -m tls_killswitch.cli trip --reason "Vendor TLS 1.3 middlebox issue" --ticket-id INC-1042
+
+# Verify SHA-256 hash-chained audit log
+PYTHONPATH=src python3 -m tls_killswitch.cli audit verify
+
+# Clear flag to reintroduce TLS 1.3 after upstream remediation
+PYTHONPATH=src python3 -m tls_killswitch.cli restore --reason "Vendor patched and canary verified" --ticket-id CHG-2048
+```
+
+### 5. Run the Automated Test Suite
+
+```bash
+PYTHONPATH=src pytest -v
+```
+
+*(If your Fedora host ships Python 3.15 with user packages under 3.14, run `PYTHONPATH="src:$HOME/.local/lib/python3.14/site-packages" python3 -m pytest -v`.)*
+
+---
+
+## Kill-Switch State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> TLS13_ENFORCED : Install Kill Switch
+    TLS13_ENFORCED --> FALLBACK_TLS12_PFS : 3x TLS 1.3 Errors (Auto-Trip)
+    TLS13_ENFORCED --> FALLBACK_TLS12_PFS : Manual CLI / API / Flag Flip
+    FALLBACK_TLS12_PFS --> CANARY_PROBING_TLS13 : Isolated TLS 1.3 Probe
+    CANARY_PROBING_TLS13 --> FALLBACK_TLS12_PFS : Fail (Reset 0/3)
+    CANARY_PROBING_TLS13 --> FALLBACK_TLS12_PFS : Pass (Count N/3)
+    FALLBACK_TLS12_PFS --> TLS13_ENFORCED : 3/3 Passes + Restore
+```
+
+---
+
+## Documentation & Visual Guides
+
+- **[Educational Guide](docs/EDUCATION_GUIDE.md)** — Why TLS 1.3 rollouts fail, common downgrade footguns (`!RSA`, uncapped `max_version`), visual posture comparisons, and hash-chain forensics.
+- **[C4 Architecture](docs/architecture/C4-ARCHITECTURE.md)** — Context, Container, Component, and Code-level diagrams with full sequence and state flows.
+- **[Production Patterns](docs/PRODUCTION_PATTERNS.md)** — Blueprints for **CNCF OpenFeature + `flagd`**, **Envoy xDS**, **NGINX**, **HAProxy**, and Prometheus alerting rules.
+- **[Frequently Asked Questions (FAQ)](docs/FAQ.md)** — Downgrade attacks vs. policy fallback, PQC readiness, OpenFeature wiring, and troubleshooting.
+- **[Contributing Guide](CONTRIBUTING.md)** — Development, testing, and commit conventions.
+
+---
+
+## Architecture Decisions (ADRs)
+
+- **[ADR-0004: Hash-Chained Audit Logging & Security Headers](docs/adr/0004-hash-chained-audit-logging-and-security-headers.md)** — Enforces SHA-256 hash-chained JSONL logs, optional Bearer token auth, and strict HTTP security headers.
+- **[ADR-0003: Isolated Canary Probing Before TLS 1.3 Reintroduction](docs/adr/0003-canary-probing-before-tls13-reintroduction.md)** — Requires 3/3 consecutive isolated TLS 1.3 probes before promoting traffic off TLS 1.2 PFS.
+- **[ADR-0002: Strict TLS 1.2 (PFS) Fallback Floor & Downgrade Guardrails](docs/adr/0002-strict-tls12-pfs-fallback-floor-and-downgrade-guardrails.md)** — Pins fallback to `TLSv1.2..TLSv1.2` with an explicit 6-suite `ECDHE` + AEAD allowlist.
+- **[ADR-0001: OpenFeature Kill Switch & Atomic `SSLContext` Hot-Swap](docs/adr/0001-openfeature-kill-switch-and-atomic-sslcontext-hot-swap.md)** — Decouples TLS fallback control from restarts using OpenFeature-compatible flags and locked context swaps.
+
+To browse the full architectural decision log and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).

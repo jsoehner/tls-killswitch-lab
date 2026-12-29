@@ -1,0 +1,36 @@
+services:
+  tls-killswitch-lab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tls-killswitch-lab
+    ports:
+      - "8080:8080"
+      - "19443:19443"
+    environment:
+      # Optional: set TLS_KILLSWITCH_ADMIN_TOKEN in your shell or .env to protect mutating POST endpoints
+      TLS_KILLSWITCH_ADMIN_TOKEN: "${TLS_KILLSWITCH_ADMIN_TOKEN:-}"
+      TLS_KILLSWITCH_FLAGS_PATH: /app/config/flags.json
+      TLS_KILLSWITCH_AUDIT_LOG: /app/logs/tls_killswitch_audit.jsonl
+    volumes:
+      - ./config:/app/config
+      - ./logs:/app/logs
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  flagd:
+    image: ghcr.io/open-feature/flagd:v0.11.4
+    container_name: tls-killswitch-flagd
+    command: ["start", "--uri", "file:/etc/flagd/flagd.json"]
+    ports:
+      - "8013:8013"
+    volumes:
+      - ./config/flagd.json:/etc/flagd/flagd.json:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped

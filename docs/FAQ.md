@@ -1,0 +1,50 @@
+# Frequently Asked Questions (FAQ)
+
+### Q1. Isn't falling back from TLS 1.3 to TLS 1.2 a downgrade attack?
+No. A **downgrade attack** occurs when an *unauthorized man-in-the-middle (MITM)* tampers with handshake messages to trick two peers into negotiating a weaker protocol or cipher than both support (mitigated by RFC 8446 §4.1.3 downgrade sentinels and `TLS_FALLBACK_SCSV`).
+
+Here, the fallback is an **explicit, authenticated, audited runtime policy decision** owned by the service operator, strictly bounded to `TLSv1.2` with **Perfect Forward Secrecy (ECDHE) and AEAD** only. TLS 1.0, TLS 1.1, SSLv3, Static RSA (`kRSA`), CBC, RC4, 3DES, and SHA-1 remain permanently blocked.
+
+### Q2. Why cap `maximum_version = TLSv1_2` during fallback instead of just lowering `minimum_version`?
+When a middlebox, WAF, or vendor load balancer actively fails on a TLS 1.3 `ClientHello`, leaving `maximum_version = TLSv1_3` means your client *continues sending TLS 1.3 ClientHellos* and keeps failing. Explicitly pinning both `minimum_version` and `maximum_version` to `TLSv1.2` guarantees clean TLS 1.2 negotiation until the upstream is patched.
+
+### Q3. Why does `tls_policy.py` avoid `!RSA` in OpenSSL cipher strings?
+In OpenSSL's cipher string grammar, `!RSA` disables **both** static RSA key exchange (`kRSA`) **and** RSA certificate authentication (`ECDHE-RSA-*`). Using an explicit 6-suite `ECDHE-*` + AEAD allowlist ensures forward secrecy for both ECDSA and RSA leaf certificates without accidentally breaking `ECDHE-RSA-*` upstreams.
+
+### Q4. How do I trigger the kill switch without restarting the service?
+There are three supported paths—all perform an atomic in-memory `SSLContext` pointer swap:
+1. **Automatic circuit breaker:** After `tls-auto-trip-threshold` (default `3`) consecutive TLS 1.3 handshake failures.
+2. **Manual CLI or REST API:**
+   - CLI: `python3 -m tls_killswitch.cli trip --reason "Vendor outage" --ticket-id INC-42`
+   - API: `POST /api/v1/killswitch/trip`
+3. **Out-of-band flag-file / GitOps edit:** Set `flags["tls-1-3-kill-switch"]["enabled"] = true` in `config/flags.json` (detected automatically via `st_mtime_ns` on the next request).
+
+### Q5. Does running a canary probe affect live traffic on TLS 1.2?
+No. `KillSwitchController.run_canary_probe()` builds a completely separate, disposable `TLS_1_3_STRICT` `SSLContext` just for the `/health` probe. `DynamicSslContextManager` stays locked on `TLS_1_2_PFS_FALLBACK` until `3/3` consecutive canary probes pass and `reintroduce_tls13()` is invoked.
+
+### Q6. Does this project work with CNCF OpenFeature?
+Yes. If `openfeature-sdk` is installed, `FileBackedKillSwitchProvider` registers a real OpenFeature `AbstractProvider` and evaluates flags via `openfeature.api.get_client()`. If `openfeature-sdk` is absent (for example in a minimal Python runtime), it falls back cleanly to the identical local JSON-backed evaluation API and reports `provider_backend = "builtin-openfeature-compat"`. A drop-in `config/flagd.json` is included for running CNCF `flagd`.
+
+### Q7. Can the same kill-switch pattern protect Post-Quantum Cryptography (PQC) rollouts?
+Yes. Hybrid PQC key exchanges (`X25519MLKEM768`, `SecP384r1MLKEM1024`) send larger `ClientHello` messages that occasionally trigger packet-fragmentation or middlebox bugs, similar to early TLS 1.3 rollouts. The exact same circuit-breaker + isolated canary + hash-chained audit pattern governs safe fallback between PQC hybrid and classical `P-384` / `ECDHE` (and `ML-DSA-65` -> `RSA-4096` certificate hierarchies).
+
+### Q8. How do I protect the control plane API in shared or lab networks?
+Export `TLS_KILLSWITCH_ADMIN_TOKEN` before launching `tlsctl serve` (or pass it into `docker compose up`):
+```bash
+export TLS_KILLSWITCH_ADMIN_TOKEN="your-random-secret-token"
+PYTHONPATH=src python3 -m tls_killswitch.cli serve
+```
+All mutating `POST /api/v1/*` endpoints immediately enforce constant-time (`hmac.compare_digest`) `Authorization: Bearer <token>` checks. No hardcoded secrets exist in the repository.
+
+### Q9. How do I verify the audit log hasn't been tampered with?
+```bash
+PYTHONPATH=src python3 -m tls_killswitch.cli audit verify --audit-log logs/tls_killswitch_audit.jsonl
+```
+The command recomputes every SHA-256 hash link from genesis (`0000...0000`) to `head_hash` and exits non-zero if any field was modified, inserted, or deleted.
+
+### Q10. Why did Fedora report `ModuleNotFoundError: No module named '_pytest'` when running `pytest` directly?
+On systems that recently upgraded `/usr/bin/python3` from Python 3.14 to 3.15 while user packages remain under `~/.local/lib/python3.14/site-packages`, run:
+```bash
+PYTHONPATH="src:$HOME/.local/lib/python3.14/site-packages" python3 -m pytest -v
+```
+Or create an isolated virtual environment (`python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,openfeature]"`).
