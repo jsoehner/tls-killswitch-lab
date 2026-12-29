@@ -40,8 +40,8 @@
 
 | Component Name | Primitive | Key Length | Quantum Resistance Assessment | Provenance / Location(s) |
 |---|---|---|---|---|
-| `private-key@179a28fc-5b90-41af-91c9-a86faf402038` | unknown | N/A | Review key length for Grover resistance | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
-| `private-key@3826dc31-fa8c-4569-b42a-497c736a6e60` | unknown | N/A | Review key length for Grover resistance | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
+| `private-key@8be0fa3a-0c34-4eee-9c6e-72837653d1d5` | unknown | N/A | Review key length for Grover resistance | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
+| `private-key@b128944b-3a7a-4953-a170-bf7542c143c9` | unknown | N/A | Legacy bit-length (Recommend 256-bit upgrade) | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
 | `SHA-384` | hash | 384 | Quantum-Resistant (Grover's proof) | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py:114`<br>`src/tls_killswitch/certs.py:164`<br>`src/tls_killswitch/killswitch.py:473`<br>`src/tls_killswitch/killswitch.py:478`<br>`src/tls_killswitch/tls_policy.py:15`<br>`src/tls_killswitch/tls_policy.py:16`<br>`src/tls_killswitch/tls_policy.py:74` |
 | `HMAC-SHA256` | mac | 256 | Quantum-Resistant (Grover's proof) | First-Party Code (SAST/AST)<br>`src/tls_killswitch/control_server.py:98` |
 | `AES-256-GCM` | block-cipher | 256 | Quantum-Resistant (Grover's proof) | First-Party Code (SAST/AST)<br>`src/tls_killswitch/killswitch.py:473`<br>`src/tls_killswitch/killswitch.py:478`<br>`src/tls_killswitch/tls_policy.py:15`<br>`src/tls_killswitch/tls_policy.py:16`<br>`src/tls_killswitch/tls_policy.py:19`<br>`src/tls_killswitch/tls_policy.py:20`<br>`src/tls_killswitch/tls_policy.py:74` |
