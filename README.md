@@ -57,10 +57,20 @@ PYTHONPATH=src python3 -m tls_killswitch.cli serve --port 8080 --upstream-port 1
 
 Open `http://127.0.0.1:8080` to click through fault injection, manual/auto tripping, isolated canary probes, Prometheus metrics (`/metrics`), and live hash-chained audit inspection.
 
-### 3. Run with Docker Compose + CNCF `flagd`
+### 3. Run from GitHub Container Registry (`ghcr.io`)
 
 ```bash
-docker compose up --build
+# Pull the signed multi-arch image (linux/amd64 & linux/arm64)
+docker pull ghcr.io/jsoehner/tls-killswitch-lab:latest
+
+# Run the one-shot 6-stage real-wire TLS 1.3 kill-switch demo (non-root uid 10001)
+docker run --rm --entrypoint /app/run_demo.sh ghcr.io/jsoehner/tls-killswitch-lab:latest
+
+# Launch the interactive educational dashboard on http://127.0.0.1:8080
+docker run --rm -p 8080:8080 ghcr.io/jsoehner/tls-killswitch-lab:latest
+
+# Or start with the CNCF flagd OpenFeature sidecar
+docker compose up
 ```
 
 ### 4. Operate via `tlsctl` CLI
@@ -116,12 +126,12 @@ stateDiagram-v2
 
 ## Architecture Decisions (ADRs)
 
+- **[ADR-0005: Multi-Arch Hardened Container Pipeline & GHCR Provenance](docs/adr/0005-multi-arch-ghcr-container-pipeline-and-provenance.md)** — Hardens a multi-stage non-root container image, gates publishing on smoke tests and Trivy scans, and publishes signed `amd64`/`arm64` images to `ghcr.io`.
 - **[ADR-0004: Hash-Chained Audit Logging & Security Headers](docs/adr/0004-hash-chained-audit-logging-and-security-headers.md)** — Enforces SHA-256 hash-chained JSONL logs, optional Bearer token auth, and strict HTTP security headers.
 - **[ADR-0003: Isolated Canary Probing Before TLS 1.3 Reintroduction](docs/adr/0003-canary-probing-before-tls13-reintroduction.md)** — Requires 3/3 consecutive isolated TLS 1.3 probes before promoting traffic off TLS 1.2 PFS.
 - **[ADR-0002: Strict TLS 1.2 (PFS) Fallback Floor & Downgrade Guardrails](docs/adr/0002-strict-tls12-pfs-fallback-floor-and-downgrade-guardrails.md)** — Pins fallback to `TLSv1.2..TLSv1.2` with an explicit 6-suite `ECDHE` + AEAD allowlist.
-- **[ADR-0001: OpenFeature Kill Switch & Atomic `SSLContext` Hot-Swap](docs/adr/0001-openfeature-kill-switch-and-atomic-sslcontext-hot-swap.md)** — Decouples TLS fallback control from restarts using OpenFeature-compatible flags and locked context swaps.
 
-To browse the full architectural decision log and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
+To browse all 5 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
 
 ---
 

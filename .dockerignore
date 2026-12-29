@@ -1,0 +1,38 @@
+# VCS & CI
+.git
+.github
+.gitignore
+
+# Documentation & tests (not needed in runtime image)
+docs
+tests
+scripts
+oss
+*.md
+CONTRIBUTING.md
+LICENSE
+
+# Runtime ephemeral state & secrets
+.runtime_certs
+logs
+.venv
+venv
+*.key
+*.pem
+*.crt
+*.env
+.env
+.env.*
+
+# Python bytecode & caches
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.coverage
+htmlcov
+
+# Container definitions
+Dockerfile
+docker-compose.yml
+.dockerignore

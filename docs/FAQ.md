@@ -48,3 +48,11 @@ On systems that recently upgraded `/usr/bin/python3` from Python 3.14 to 3.15 wh
 PYTHONPATH="src:$HOME/.local/lib/python3.14/site-packages" python3 -m pytest -v
 ```
 Or create an isolated virtual environment (`python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,openfeature]"`).
+
+### Q11. How do I pull and verify the published `ghcr.io` container image?
+Multi-arch (`linux/amd64`, `linux/arm64`) non-root images are built, Trivy-scanned, attested with SLSA build provenance, and published to GitHub Container Registry on every push to `main` and `v*` tag:
+```bash
+docker pull ghcr.io/jsoehner/tls-killswitch-lab:latest
+gh attestation verify oci://ghcr.io/jsoehner/tls-killswitch-lab:latest --owner jsoehner
+```
+The image runs as unprivileged `uid=10001(appuser)` with root-owned immutable source code and write access restricted solely to `/app/config`, `/app/logs`, and `/app/.runtime_certs` (`0700`).

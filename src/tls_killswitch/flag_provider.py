@@ -42,7 +42,7 @@ DEFAULT_FLAG_DOC: dict[str, Any] = {
 try:
     from openfeature import api as _of_api
     from openfeature.evaluation_context import EvaluationContext as _OfEvalCtx
-    from openfeature.flag_resolution import FlagResolutionDetails as _OfFlagDetails
+    from openfeature.flag_evaluation import FlagResolutionDetails as _OfFlagDetails
     from openfeature.provider import AbstractProvider as _OfAbstractProvider
     from openfeature.provider.metadata import Metadata as _OfMetadata
 

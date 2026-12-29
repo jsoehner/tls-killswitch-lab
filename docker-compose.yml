@@ -1,5 +1,6 @@
 services:
   tls-killswitch-lab:
+    image: ghcr.io/jsoehner/tls-killswitch-lab:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -15,6 +16,8 @@ services:
     volumes:
       - ./config:/app/config
       - ./logs:/app/logs
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:

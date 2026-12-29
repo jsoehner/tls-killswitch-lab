@@ -1,0 +1,172 @@
+name: Container Build, Scan & Publish (GHCR)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-verify:
+    name: Build, Smoke-Test & Trivy Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build local test image (linux/amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: local/tls-killswitch-lab:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify non-root execution & real-wire 6-stage demo
+        run: |
+          set -Eeuo pipefail
+          ID_OUT="$(docker run --rm --entrypoint id local/tls-killswitch-lab:test)"
+          echo "Container identity: ${ID_OUT}"
+          echo "${ID_OUT}" | grep -q "uid=10001(appuser)"
+          docker run --rm --entrypoint /app/run_demo.sh local/tls-killswitch-lab:test
+
+      - name: Smoke-test live dashboard, /api/v1/status & Prometheus /metrics
+        run: |
+          set -Eeuo pipefail
+          trap 'docker rm -f ks-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name ks-smoke -p 18080:8080 local/tls-killswitch-lab:test
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/api/v1/status >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:18080/api/v1/status | grep -q '"state": "TLS13_ENFORCED"'
+          METRICS="$(curl -fsS http://127.0.0.1:18080/metrics)"
+          echo "${METRICS}" | grep -q "tls_killswitch_tls13_enforced 1"
+          echo "${METRICS}" | grep -q "tls_killswitch_audit_chain_valid 1"
+          echo "Container HTTP & Prometheus smoke tests passed."
+
+      - name: Scan container image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: local/tls-killswitch-lab:test
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+  publish-ghcr:
+    name: Publish Multi-Arch Image to GHCR & Attest Provenance
+    needs: build-and-verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Normalize lowercase GHCR image reference
+        id: img
+        env:
+          RAW_REGISTRY: ${{ env.REGISTRY }}
+          RAW_IMAGE_NAME: ${{ env.IMAGE_NAME }}
+        run: |
+          LOWER_IMAGE="$(printf '%s/%s' "${RAW_REGISTRY}" "${RAW_IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')"
+          echo "ref=${LOWER_IMAGE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up QEMU (multi-arch emulation)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry (ghcr.io)
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata (tags & OCI labels)
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.img.outputs.ref }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push multi-arch image (linux/amd64, linux/arm64)
+        id: build-push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.img.outputs.ref }}
+          subject-digest: ${{ steps.build-push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Publish GHCR pull summary
+        env:
+          IMAGE_REF: ${{ steps.img.outputs.ref }}
+          IMAGE_DIGEST: ${{ steps.build-push.outputs.digest }}
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "## Published Container Image"
+            echo ""
+            echo "- **Image:** \`${IMAGE_REF}\`"
+            echo "- **Digest:** \`${IMAGE_DIGEST}\`"
+            echo "- **Platforms:** \`linux/amd64\`, \`linux/arm64\`"
+            echo ""
+            echo "### Tags"
+            echo '```text'
+            echo "${IMAGE_TAGS}"
+            echo '```'
+            echo ""
+            echo "### Quick Run"
+            echo '```bash'
+            echo "docker pull ${IMAGE_REF}:latest"
+            echo "docker run --rm -p 8080:8080 ${IMAGE_REF}:latest"
+            echo "docker run --rm --entrypoint /app/run_demo.sh ${IMAGE_REF}:latest"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
