@@ -16,8 +16,10 @@ services:
     volumes:
       - ./config:/app/config
       - ./logs:/app/logs
+    read_only: true
     tmpfs:
       - /tmp
+      - /app/.runtime_certs:uid=65532,gid=65532,mode=0700
     security_opt:
       - no-new-privileges:true
     cap_drop:

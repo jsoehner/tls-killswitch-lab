@@ -50,9 +50,10 @@ PYTHONPATH="src:$HOME/.local/lib/python3.14/site-packages" python3 -m pytest -v
 Or create an isolated virtual environment (`python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,openfeature]"`).
 
 ### Q11. How do I pull and verify the published `ghcr.io` container image?
-Multi-arch (`linux/amd64`, `linux/arm64`) non-root images are built, Trivy-scanned, attested with SLSA build provenance, and published to GitHub Container Registry on every push to `main` and `v*` tag:
+Multi-arch (`linux/amd64`, `linux/arm64`) **0-CVE Chainguard Wolfi distroless** images are linted with Hadolint, Trivy-scanned (`CRITICAL,HIGH,MEDIUM` = 0 CVEs), attested with SLSA build provenance, automatically SemVer-tagged (`vX.Y.Z` → `:X.Y.Z`, `:X.Y`, `:X`, `:latest`, `:main`, `:sha-*`), and published to GitHub Container Registry on every push to `main`:
 ```bash
 docker pull ghcr.io/jsoehner/tls-killswitch-lab:latest
 gh attestation verify oci://ghcr.io/jsoehner/tls-killswitch-lab:latest --owner jsoehner
+docker run --rm --read-only --tmpfs /tmp ghcr.io/jsoehner/tls-killswitch-lab:latest -m tls_killswitch.cli demo
 ```
-The image runs as unprivileged `uid=10001(appuser)` with root-owned immutable source code and write access restricted solely to `/app/config`, `/app/logs`, and `/app/.runtime_certs` (`0700`).
+The image runs as unprivileged `uid=65532` (`nonroot`) with **no shell (`/bin/sh` absent)**, **no package manager or `pip`**, root-owned immutable code/dependencies, and write access restricted solely to `/app/config`, `/app/logs`, and `/app/.runtime_certs` (`0700`).

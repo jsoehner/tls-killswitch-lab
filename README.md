@@ -67,17 +67,19 @@ Open `http://127.0.0.1:8080` to click through fault injection, manual/auto tripp
 
 ### 3. Run from GitHub Container Registry (`ghcr.io`)
 
+Every push to `main` automatically bumps the SemVer tag (`vX.Y.Z` via `scripts/next_semver.py`), builds a **0-CVE Chainguard Wolfi distroless** multi-arch image (`linux/amd64` & `linux/arm64`, `uid=65532`, no shell, no `pip`), attests SLSA build provenance, and publishes to `ghcr.io`.
+
 ```bash
-# Pull the signed multi-arch image (linux/amd64 & linux/arm64)
+# Pull the latest signed multi-arch image (or pin an immutable version like :0.1.0)
 docker pull ghcr.io/jsoehner/tls-killswitch-lab:latest
 
-# Run the one-shot 6-stage real-wire TLS 1.3 kill-switch demo (non-root uid 10001)
-docker run --rm --entrypoint /app/run_demo.sh ghcr.io/jsoehner/tls-killswitch-lab:latest
+# Run the 6-stage real-wire demo under a --read-only root filesystem (uid=65532)
+docker run --rm --read-only --tmpfs /tmp ghcr.io/jsoehner/tls-killswitch-lab:latest -m tls_killswitch.cli demo
 
 # Launch the interactive educational dashboard on http://127.0.0.1:8080
 docker run --rm -p 8080:8080 ghcr.io/jsoehner/tls-killswitch-lab:latest
 
-# Or start with the CNCF flagd OpenFeature sidecar
+# Or start with the CNCF flagd OpenFeature sidecar (read_only: true)
 docker compose up
 ```
 
@@ -134,12 +136,12 @@ stateDiagram-v2
 
 ## Architecture Decisions (ADRs)
 
-- **[ADR-0005: Multi-Arch Hardened Container Pipeline & GHCR Provenance](docs/adr/0005-multi-arch-ghcr-container-pipeline-and-provenance.md)** — Hardens a multi-stage non-root container image, gates publishing on smoke tests and Trivy scans, and publishes signed `amd64`/`arm64` images to `ghcr.io`.
+- **[ADR-0006: Zero-CVE Chainguard Distroless Base & Auto SemVer Tagging](docs/adr/0006-zero-cve-chainguard-distroless-and-auto-semver-tagging.md)** — Cuts image CVEs from `216 → 0` using digest-pinned Chainguard distroless (`uid=65532`, `--read-only`) and bumps `vX.Y.Z` image tags on every push.
+- **[ADR-0005: Multi-Arch Hardened Container Pipeline & GHCR Provenance](docs/adr/0005-multi-arch-ghcr-container-pipeline-and-provenance.md)** — Gates GHCR publishing on smoke tests and Trivy scans with multi-arch `amd64`/`arm64` manifests and SLSA provenance.
 - **[ADR-0004: Hash-Chained Audit Logging & Security Headers](docs/adr/0004-hash-chained-audit-logging-and-security-headers.md)** — Enforces SHA-256 hash-chained JSONL logs, optional Bearer token auth, and strict HTTP security headers.
 - **[ADR-0003: Isolated Canary Probing Before TLS 1.3 Reintroduction](docs/adr/0003-canary-probing-before-tls13-reintroduction.md)** — Requires 3/3 consecutive isolated TLS 1.3 probes before promoting traffic off TLS 1.2 PFS.
-- **[ADR-0002: Strict TLS 1.2 (PFS) Fallback Floor & Downgrade Guardrails](docs/adr/0002-strict-tls12-pfs-fallback-floor-and-downgrade-guardrails.md)** — Pins fallback to `TLSv1.2..TLSv1.2` with an explicit 6-suite `ECDHE` + AEAD allowlist.
 
-To browse all 5 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
+To browse all 6 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
 
 ---
 

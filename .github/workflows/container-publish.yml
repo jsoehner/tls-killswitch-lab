@@ -11,6 +11,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: container-publish-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -20,13 +24,16 @@ env:
 
 jobs:
   build-and-verify:
-    name: Build, Smoke-Test & Trivy Scan
+    name: Lint, Build, Distroless Smoke-Test & 0-CVE Trivy Gate
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Lint Dockerfile (Hadolint)
+        run: docker run --rm -i ghcr.io/hadolint/hadolint:v2.12.0-alpine < Dockerfile
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -41,54 +48,85 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Verify non-root execution & real-wire 6-stage demo
+      - name: Verify distroless non-root (uid=65532), shell-less & --read-only demo
         run: |
           set -Eeuo pipefail
-          ID_OUT="$(docker run --rm --entrypoint id local/tls-killswitch-lab:test)"
-          echo "Container identity: ${ID_OUT}"
-          echo "${ID_OUT}" | grep -q "uid=10001(appuser)"
-          docker run --rm --entrypoint /app/run_demo.sh local/tls-killswitch-lab:test
+          docker run --rm local/tls-killswitch-lab:test -c "import os; assert os.getuid() == 65532 and os.getgid() == 65532 and not os.path.exists('/bin/sh'); print('Verified distroless uid=65532, gid=65532, shell=none')"
+          DEMO_OUT="$(docker run --rm --read-only --tmpfs /tmp local/tls-killswitch-lab:test -m tls_killswitch.cli demo)"
+          echo "${DEMO_OUT}"
+          echo "${DEMO_OUT}" | grep -q "Flag Backend    : openfeature-sdk"
 
-      - name: Smoke-test live dashboard, /api/v1/status & Prometheus /metrics
+      - name: Smoke-test live dashboard under --read-only rootfs
         run: |
           set -Eeuo pipefail
           trap 'docker rm -f ks-smoke >/dev/null 2>&1 || true' EXIT
-          docker run -d --name ks-smoke -p 18080:8080 local/tls-killswitch-lab:test
+          docker run -d --name ks-smoke --read-only \
+            --tmpfs /tmp \
+            --tmpfs /app/.runtime_certs:uid=65532,gid=65532,mode=0700 \
+            --tmpfs /app/logs:uid=65532,gid=65532 \
+            --tmpfs /app/config:uid=65532,gid=65532 \
+            -p 18080:8080 local/tls-killswitch-lab:test
           for i in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:18080/api/v1/status >/dev/null; then
               break
             fi
             sleep 0.5
           done
-          curl -fsS http://127.0.0.1:18080/api/v1/status | grep -q '"state": "TLS13_ENFORCED"'
+          STATUS="$(curl -fsS http://127.0.0.1:18080/api/v1/status)"
+          echo "${STATUS}" | grep -q '"state": "TLS13_ENFORCED"'
+          echo "${STATUS}" | grep -q '"provider_backend": "openfeature-sdk"'
           METRICS="$(curl -fsS http://127.0.0.1:18080/metrics)"
           echo "${METRICS}" | grep -q "tls_killswitch_tls13_enforced 1"
           echo "${METRICS}" | grep -q "tls_killswitch_audit_chain_valid 1"
-          echo "Container HTTP & Prometheus smoke tests passed."
+          echo "Distroless --read-only HTTP & Prometheus smoke tests passed."
 
-      - name: Scan container image for vulnerabilities (Trivy)
+      - name: Scan container image for vulnerabilities (Trivy — 0 CVE Gate)
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: local/tls-killswitch-lab:test
           format: table
           exit-code: "1"
-          ignore-unfixed: true
+          ignore-unfixed: false
           vuln-type: os,library
-          severity: CRITICAL,HIGH
+          severity: CRITICAL,HIGH,MEDIUM
 
   publish-ghcr:
-    name: Publish Multi-Arch Image to GHCR & Attest Provenance
+    name: Bump SemVer Tag, Publish Multi-Arch Image & Attest Provenance
     needs: build-and-verify
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
       id-token: write
       attestations: write
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (full history for SemVer calculation)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Compute next SemVer tag
+        id: semver
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: python3 scripts/next_semver.py --repo . --ref-name "${REF_NAME}" --github-output "${GITHUB_OUTPUT}"
+
+      - name: Create and push Git tag
+        if: steps.semver.outputs.should_create_tag == 'true'
+        env:
+          NEXT_TAG: ${{ steps.semver.outputs.tag }}
+          BUMP_TYPE: ${{ steps.semver.outputs.bump }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "${NEXT_TAG}" -m "Release ${NEXT_TAG} (${BUMP_TYPE} bump)"
+          git push origin "${NEXT_TAG}"
 
       - name: Normalize lowercase GHCR image reference
         id: img
@@ -112,17 +150,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata (tags & OCI labels)
+      - name: Extract Docker metadata (bumped SemVer tags & OCI labels)
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ steps.img.outputs.ref }}
           tags: |
+            type=raw,value=${{ steps.semver.outputs.version }}
+            type=raw,value=${{ steps.semver.outputs.major_minor }}
+            type=raw,value=${{ steps.semver.outputs.major }}
             type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
+          labels: |
+            org.opencontainers.image.version=${{ steps.semver.outputs.version }}
 
       - name: Build and push multi-arch image (linux/amd64, linux/arm64)
         id: build-push
@@ -145,16 +186,59 @@ jobs:
           subject-digest: ${{ steps.build-push.outputs.digest }}
           push-to-registry: true
 
+      - name: Build release notes
+        env:
+          RELEASE_TAG: ${{ steps.semver.outputs.tag }}
+          PREV_TAG: ${{ steps.semver.outputs.previous_tag }}
+          IMAGE_REF: ${{ steps.img.outputs.ref }}
+          IMAGE_VERSION: ${{ steps.semver.outputs.version }}
+          IMAGE_DIGEST: ${{ steps.build-push.outputs.digest }}
+        run: |
+          {
+            echo "## Container Release ${RELEASE_TAG}"
+            echo ""
+            echo "- **Image:** \`${IMAGE_REF}:${IMAGE_VERSION}\`"
+            echo "- **Digest:** \`${IMAGE_DIGEST}\`"
+            echo "- **Base:** Chainguard Wolfi Distroless (\`uid=65532\`, shell-less, 0 CVE Trivy gate)"
+            echo "- **Platforms:** \`linux/amd64\`, \`linux/arm64\`"
+            echo ""
+            echo "### Quick Run (\`--read-only\`)"
+            echo '```bash'
+            echo "docker pull ${IMAGE_REF}:${IMAGE_VERSION}"
+            echo "docker run --rm --read-only --tmpfs /tmp ${IMAGE_REF}:${IMAGE_VERSION} -m tls_killswitch.cli demo"
+            echo '```'
+            echo ""
+            echo "### Changes"
+            if [ -n "${PREV_TAG}" ]; then
+              git log "${PREV_TAG}..HEAD" --pretty=format:"- %s (%h)"
+            else
+              git log --pretty=format:"- %s (%h)" -n 10
+            fi
+            echo ""
+          } > RELEASE_NOTES.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ steps.semver.outputs.tag }}
+          name: "Release ${{ steps.semver.outputs.tag }}"
+          body_path: RELEASE_NOTES.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Publish GHCR pull summary
         env:
           IMAGE_REF: ${{ steps.img.outputs.ref }}
+          IMAGE_VERSION: ${{ steps.semver.outputs.version }}
+          RELEASE_TAG: ${{ steps.semver.outputs.tag }}
+          BUMP_TYPE: ${{ steps.semver.outputs.bump }}
           IMAGE_DIGEST: ${{ steps.build-push.outputs.digest }}
           IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           {
-            echo "## Published Container Image"
+            echo "## Published Container Image (${RELEASE_TAG} — ${BUMP_TYPE} bump)"
             echo ""
-            echo "- **Image:** \`${IMAGE_REF}\`"
+            echo "- **Image:** \`${IMAGE_REF}:${IMAGE_VERSION}\`"
             echo "- **Digest:** \`${IMAGE_DIGEST}\`"
             echo "- **Platforms:** \`linux/amd64\`, \`linux/arm64\`"
             echo ""
@@ -165,8 +249,8 @@ jobs:
             echo ""
             echo "### Quick Run"
             echo '```bash'
-            echo "docker pull ${IMAGE_REF}:latest"
+            echo "docker pull ${IMAGE_REF}:${IMAGE_VERSION}"
+            echo "docker run --rm --read-only --tmpfs /tmp ${IMAGE_REF}:${IMAGE_VERSION} -m tls_killswitch.cli demo"
             echo "docker run --rm -p 8080:8080 ${IMAGE_REF}:latest"
-            echo "docker run --rm --entrypoint /app/run_demo.sh ${IMAGE_REF}:latest"
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
