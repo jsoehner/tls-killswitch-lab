@@ -26,6 +26,8 @@ Any browser UI introduced into this repository must preserve three existing arch
    - Add `POST /api/v1/policy/test-guardrail` (invoking the real `validate_transport_policy()` checks for `tls10`, `tls11`, `static_rsa`, `cbc_sha1`, and `rc4_export`, incrementing `policy_blocks_total` and recording `POLICY_VIOLATION_BLOCKED`).
    - Add `POST /api/v1/demo/reset` (returning upstream to `tls13_healthy` and controller to `TLS13_ENFORCED` while appending a `DEMO_SESSION_RESET` event so the SHA-256 audit chain stays continuous and `VALID`).
    - Protect both new mutating endpoints with the existing constant-time Bearer token check.
+4. **Reproducible zero-setup walkthrough video (`scripts/record_demo_video.py`, `docs/videos/tls-killswitch-demo.mp4`):**
+   - Provide a Playwright + headless Chrome CDP `Page.startScreencast` recorder transcoded via system `ffmpeg` (`-fps_mode cfr`, H.264 `yuv420p`, `+faststart`) so stakeholders can review the full 6-stage real-wire overlay tour without installing Python or Docker.
 
 ## Consequences
 

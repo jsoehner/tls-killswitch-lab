@@ -90,3 +90,9 @@ Yes. Next to **Auto-Play 6-Stage Tour**, select your reading pace:
 - **Manual (`Click Next`)** — holds every colorful overlay dialog until you click **Next Step →**
 
 Every stage displays a non-blocking **color-coded overlay dialog** (emerald for success, crimson for failures, amber for safe TLS 1.2 PFS fallback, sky blue for isolated canary probes, violet for blocked downgrades) with **The Problem**, **The Solution**, and **Live Wire Evidence**, plus spotlight highlighting on the corresponding dashboard section. Press `Space` to pause/resume, `→` (`ArrowRight`) to advance, or `Esc` to close/stop the tour. Toggle **Overlays: ON/OFF** anytime in the header, or click any step pill in the 6-stage stepper to open its guide dialog.
+
+### Q16. Can I watch or share the demo without installing Python or Docker?
+Yes. Open or share the pre-recorded 58.5-second 720p H.264 video at [`docs/videos/tls-killswitch-demo.mp4`](videos/tls-killswitch-demo.mp4) (`2.20 MB`, `1280×720`, `yuv420p`, `+faststart`). It plays in GitHub, browsers, Slack, Teams, and slide decks without running any code. To regenerate it locally after UI changes:
+```bash
+PYTHONPATH=src python3 scripts/record_demo_video.py --pace-ms 6000
+```

@@ -108,6 +108,8 @@ Use the **6-Stage Guided Walkthrough** and **Auto-Play 6-Stage Tour** (with **co
 
 ![Guided Tour Overlay Dialogs](images/tls-guided-tour-overlay.png)
 
+> **No-setup video walkthrough:** Watch or share the 58-second 720p H.264 recording at [`videos/tls-killswitch-demo.mp4`](videos/tls-killswitch-demo.mp4) (re-record with `python3 scripts/record_demo_video.py`).
+
 ---
 
 ## 5. Tamper-Evident Audit Logging (Why Hash Chaining Matters)

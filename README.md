@@ -33,6 +33,14 @@ Rolling out strict TLS 1.3 occasionally hits real-world regressions: ossified mi
 
 ## Quickstart
 
+### 0. Watch the No-Setup Demo Video (58s, 720p H.264 MP4)
+
+No runtime needed — watch all 6 stages execute with real OpenSSL handshakes, colorful **Problem / Solution / Live Wire Evidence** overlay dialogs, policy guardrail blocks, 3/3 isolated canary probes, and SHA-256 audit chain verification:
+
+[![Watch the TLS 1.3 Kill Switch Demo Video](docs/images/tls-guided-tour-overlay.png)](docs/videos/tls-killswitch-demo.mp4)
+
+> **[Play or download `docs/videos/tls-killswitch-demo.mp4` (2.2 MB, 1280x720 H.264)](docs/videos/tls-killswitch-demo.mp4)** — Re-record anytime with `python3 scripts/record_demo_video.py`.
+
 ### 1. Run the 6-Stage Real-Wire Demo (with GHCR & SLSA Pre-Flight)
 
 ```bash
