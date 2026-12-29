@@ -33,10 +33,18 @@ Rolling out strict TLS 1.3 occasionally hits real-world regressions: ossified mi
 
 ## Quickstart
 
-### 1. Run the 6-Stage Real-Wire Demo (Zero External Setup)
+### 1. Run the 6-Stage Real-Wire Demo (with GHCR & SLSA Pre-Flight)
 
 ```bash
+# Displays GHCR run & verify steps, runs a live SLSA attestation check when
+# `gh` is authenticated, then executes the 6-stage real-wire TLS demo
 ./run_demo.sh
+
+# Strictly pull from ghcr.io, verify SLSA provenance & uid=10001, then run
+./run_demo.sh --verify-ghcr
+
+# Verify and execute the 6-stage demo directly inside the signed GHCR container
+./run_demo.sh --run-container
 ```
 
 Executes an ephemeral ECDSA P-384 Root CA + real multi-threaded local OpenSSL server through all 6 stages:
