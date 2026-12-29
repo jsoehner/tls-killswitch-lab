@@ -76,19 +76,21 @@ PYTHONPATH=src python3 -m tls_killswitch.cli serve --port 8080 --upstream-port 1
 ```
 
 Open `http://127.0.0.1:8080` to explore the CSP-strict interactive console featuring:
-- **6-Stage Guided Walkthrough & Auto-Play Tour** (plus **Reset Session** with intact audit chaining)
+- **6-Stage Guided Walkthrough & Presenter-Paced Overlay Dialogs** — colorful floating boxes (emerald/crimson/amber/sky/violet) with spotlight highlights, **The Problem / The Solution / Live Wire Evidence** callouts, selectable reading pace (`8s`, `6s`, `3.5s`, or `Manual`), `Pause`/`Resume`/`Next`, keyboard shortcuts, and **Reset Session**
 - **Live SVG Architecture & Wire-Flow Diagram** updating in real time as contexts hot-swap
 - **Live Traffic Generator (1 req/s)** and chronological **Wire Handshake Stream**
 - **Policy Downgrade Guardrail Tester** (TLS 1.0, TLS 1.1, Static RSA, CBC/SHA-1, RC4, premature restore)
 - **Tabbed Forensics Panel** (filterable **SHA-256 Hash-Chained Audit Log** with row inspector, live **OpenFeature `flags.json`**, and **Prometheus `/metrics`**)
 - Optional in-memory **Bearer Token** unlock bar when `TLS_KILLSWITCH_ADMIN_TOKEN` is enabled
 
+![Guided Tour Overlay Dialogs](docs/images/tls-guided-tour-overlay.png)
+
 ### 3. Run from GitHub Container Registry (`ghcr.io`)
 
 Every push to `main` automatically bumps the SemVer tag (`vX.Y.Z` via `scripts/next_semver.py`), builds a **0-CVE Chainguard Wolfi distroless** multi-arch image (`linux/amd64` & `linux/arm64`, `uid=65532`, no shell, no `pip`), attests SLSA build provenance, and publishes to `ghcr.io`.
 
 ```bash
-# Pull the latest signed multi-arch image (or pin an immutable version like :0.1.0)
+# Pull the latest signed multi-arch image (or pin an immutable version like :1.0.0)
 docker pull ghcr.io/jsoehner/tls-killswitch-lab:latest
 
 # Run the 6-stage real-wire demo under a --read-only root filesystem (uid=65532)

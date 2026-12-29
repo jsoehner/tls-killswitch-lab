@@ -104,7 +104,9 @@ Prefer to explore step by step in a browser? Launch the CSP-strict console with 
 
 ![Interactive Browser Console Overview](images/tls-interactive-browser-console.png)
 
-Use the **6-Stage Guided Walkthrough** and **Auto-Play 6-Stage Tour**, watch the live **SVG Architecture & Wire-Flow Diagram** flip between TLS 1.3 and TLS 1.2 (PFS), toggle the **1 req/s Live Traffic Generator**, trigger real downgrade rejections via the **Policy Downgrade Guardrail Tester** (`TLS 1.0`, `TLS 1.1`, `Static RSA`, `CBC/SHA-1`, `RC4`, and premature restore), and inspect every hash-chain link and OpenFeature flag in the forensics panel.
+Use the **6-Stage Guided Walkthrough** and **Auto-Play 6-Stage Tour** (with **colorful floating overlay dialogs**, spotlight highlights, **The Problem / The Solution / Live Wire Evidence** callouts, selectable `8s` / `6s` / `3.5s` / `Manual` reading pace, and **Pause / Resume / Next** controls), watch the live **SVG Architecture & Wire-Flow Diagram** flip between TLS 1.3 and TLS 1.2 (PFS), toggle the **1 req/s Live Traffic Generator**, trigger real downgrade rejections via the **Policy Downgrade Guardrail Tester** (`TLS 1.0`, `TLS 1.1`, `Static RSA`, `CBC/SHA-1`, `RC4`, and premature restore), and inspect every hash-chain link and OpenFeature flag in the forensics panel.
+
+![Guided Tour Overlay Dialogs](images/tls-guided-tour-overlay.png)
 
 ---
 

@@ -14,6 +14,13 @@
     </div>
     <div class="header-actions">
       <button id="btn-autoplay" class="btn btn-primary btn-sm" type="button">Auto-Play 6-Stage Tour</button>
+      <select id="tour-pace" class="input select-xs" aria-label="Auto-play tour reading pace">
+        <option value="8000">Slow · 8s/step</option>
+        <option value="6000" selected>Presenter · 6s/step</option>
+        <option value="3500">Brisk · 3.5s/step</option>
+        <option value="0">Manual · Click Next</option>
+      </select>
+      <button id="btn-overlay-toggle" class="btn btn-secondary btn-sm btn-overlay-on" type="button" aria-pressed="true">Overlays: ON</button>
       <button id="btn-reset" class="btn btn-secondary btn-sm" type="button">Reset Session</button>
       <button id="btn-auth-toggle" class="btn btn-secondary btn-sm" type="button">Auth Token</button>
       <a href="/metrics" target="_blank" rel="noopener noreferrer" class="btn-link">Prometheus /metrics</a>
@@ -32,7 +39,7 @@
   </div>
 
   <main class="container">
-    <section class="card stepper-card" aria-label="Six-stage guided walkthrough">
+    <section id="section-stepper" class="card stepper-card" aria-label="Six-stage guided walkthrough">
       <div class="stepper-head">
         <div>
           <h2>6-Stage Guided Walkthrough</h2>
@@ -72,7 +79,7 @@
       </div>
     </section>
 
-    <section class="card topology-card" aria-label="Live TLS architecture and data flow">
+    <section id="section-topology" class="card topology-card" aria-label="Live TLS architecture and data flow">
       <div class="section-head">
         <h2>Live Architecture &amp; Wire Flow</h2>
         <span id="flow-legend" class="flow-legend">Active Path: TLS 1.3 Strict</span>
@@ -142,7 +149,7 @@
       </div>
     </section>
 
-    <section class="grid-metrics">
+    <section id="section-metrics" class="grid-metrics">
       <article class="card">
         <div class="label">Active TLS Profile</div>
         <div id="metric-profile" class="value">—</div>
@@ -180,7 +187,7 @@
     </section>
 
     <section class="workbench">
-      <article class="card controls-panel">
+      <article id="section-controls" class="card controls-panel">
         <h2>Controls &amp; Guardrails</h2>
 
         <div class="control-group">
@@ -224,7 +231,7 @@
         <div id="action-banner" class="banner hidden" role="status" aria-live="polite"></div>
       </article>
 
-      <article class="card feed-panel">
+      <article id="section-feed" class="card feed-panel">
         <div class="section-head">
           <h2>Live Wire Handshake Stream</h2>
           <button id="btn-clear-feed" class="btn btn-secondary btn-sm" type="button">Clear</button>
@@ -235,7 +242,7 @@
       </article>
     </section>
 
-    <section class="card forensics-card">
+    <section id="section-forensics" class="card forensics-card">
       <div class="tabs-head">
         <div class="tabs" role="tablist" aria-label="Forensics and observability tabs">
           <button id="tab-audit" class="tab active" role="tab" aria-selected="true" data-tab="panel-audit" type="button">Tamper-Evident Audit Log</button>
@@ -311,6 +318,50 @@
       </div>
     </section>
   </main>
+
+  <aside id="tour-overlay" class="tour-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="tour-dialog-title">
+    <div id="tour-dialog" class="tour-dialog dialog-theme-canary">
+      <div class="tour-dialog-header">
+        <div class="tour-dialog-badges">
+          <span id="tour-step-pill" class="dialog-pill">STAGE 1 / 6</span>
+          <span id="tour-outcome-pill" class="dialog-outcome outcome-canary">INFO</span>
+        </div>
+        <button id="btn-tour-close" class="btn-icon" type="button" aria-label="Close walkthrough dialog">&times;</button>
+      </div>
+      <h3 id="tour-dialog-title" class="tour-dialog-title">Title</h3>
+      <p id="tour-dialog-summary" class="tour-dialog-summary"></p>
+
+      <div class="tour-callout-grid">
+        <div id="tour-problem-box" class="callout-box callout-problem">
+          <div class="callout-label">The Problem</div>
+          <p id="tour-problem-text" class="callout-text"></p>
+        </div>
+        <div id="tour-solution-box" class="callout-box callout-solution">
+          <div class="callout-label">The Solution</div>
+          <p id="tour-solution-text" class="callout-text"></p>
+        </div>
+      </div>
+
+      <div id="tour-wire-box" class="tour-wire-box hidden">
+        <div class="callout-label">Live Wire Evidence</div>
+        <pre id="tour-wire-text" class="tour-wire-text"></pre>
+      </div>
+
+      <div class="tour-dialog-footer">
+        <div class="tour-timer-wrap">
+          <div id="tour-progress-bar" class="tour-progress-bar" aria-hidden="true">
+            <span class="tseg"></span><span class="tseg"></span><span class="tseg"></span>
+            <span class="tseg"></span><span class="tseg"></span><span class="tseg"></span>
+          </div>
+          <span id="tour-countdown" class="tour-countdown">Ready</span>
+        </div>
+        <div class="tour-dialog-controls">
+          <button id="btn-tour-pause" class="btn btn-secondary btn-sm hidden" type="button">Pause</button>
+          <button id="btn-tour-next" class="btn btn-primary btn-sm" type="button">Next Step &rarr;</button>
+        </div>
+      </div>
+    </div>
+  </aside>
 
   <script src="/app.js"></script>
 </body>

@@ -194,3 +194,22 @@ flowchart LR
     Obs -->|"flags_document"| Flags["OpenFeature flags.json"]
     Obs --> Audit
 ```
+
+### Presenter-Paced Guided Tour Overlay Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> AutoPlaying : Click "Auto-Play 6-Stage Tour"
+    Idle --> ManualGuide : Click Stage Pill / Manual Action (Overlays ON)
+    ManualGuide --> Idle : Dismiss / Esc
+    AutoPlaying --> Paused : Click Pause or Press Space
+    Paused --> AutoPlaying : Click Resume or Press Space
+    AutoPlaying --> AutoPlaying : Countdown Complete / Click Next (ArrowRight)
+    Paused --> AutoPlaying : Click Next (ArrowRight)
+    AutoPlaying --> ManualStep : Select "Manual · Click Next" Pace
+    ManualStep --> AutoPlaying : Click Next / Switch Timed Pace
+    AutoPlaying --> Completed : Stage 6 Audit Verified VALID
+    AutoPlaying --> Idle : Stop Tour / Close / Esc
+    Completed --> Idle : Finish & Explore / Reset Session
+```

@@ -238,6 +238,19 @@ def test_static_assets_csp_strict_compliance(tmp_path: Path) -> None:
             assert css_status == 200 and len(css) > 100
             assert js_status == 200 and len(js) > 100
 
+            # Presenter overlay dialog elements exist in console HTML
+            for required_id in (
+                'id="tour-overlay"',
+                'id="tour-dialog"',
+                'id="tour-pace"',
+                'id="btn-tour-pause"',
+                'id="btn-tour-next"',
+                'id="tour-problem-box"',
+                'id="tour-solution-box"',
+                'id="btn-overlay-toggle"',
+            ):
+                assert required_id in html
+
             # No inline <style> tags, no inline <script> body, no style= or on*= attributes
             assert re.search(r"<style\b", html, flags=re.IGNORECASE) is None
             inline_scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", html, flags=re.IGNORECASE | re.DOTALL)
@@ -245,7 +258,7 @@ def test_static_assets_csp_strict_compliance(tmp_path: Path) -> None:
             assert re.search(r"\bstyle\s*=", html, flags=re.IGNORECASE) is None
             assert re.search(r"\bon[a-z]+\s*=", html, flags=re.IGNORECASE) is None
 
-            # No DOM .style. mutations in app.js
+            # No DOM style property mutations in app.js
             assert ".style." not in js
         finally:
             server.shutdown()

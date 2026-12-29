@@ -81,3 +81,12 @@ To uphold **ADR-0004** (`Content-Security-Policy: default-src 'self'; script-src
 
 ### Q14. Does clicking "Reset Session" in the browser console break or truncate the SHA-256 audit log?
 No. `POST /api/v1/demo/reset` **never** deletes or rewrites audit history. It switches the upstream back to `tls13_healthy`, atomically returns the active `SSLContext` to `TLS_1_3_STRICT`, resets live failure/canary counters, updates `flags.json` to `enabled=false`, and **appends a `DEMO_SESSION_RESET` event** to the existing SHA-256 chain so verification stays `VALID`. To start each run with a completely fresh PKI bundle, flag file, and audit log, launch with `--ephemeral` (the default in `./run_demo.sh --browser`).
+
+### Q15. Can I slow down, pause, or step manually through the interactive browser demo?
+Yes. Next to **Auto-Play 6-Stage Tour**, select your reading pace:
+- **Slow (`8s/step`)** — generous reading time for live workshops or screen-shares
+- **Presenter (`6s/step`, default)** — balanced pacing with a 6-segment countdown bar
+- **Brisk (`3.5s/step`)** — quick end-to-end verification pass
+- **Manual (`Click Next`)** — holds every colorful overlay dialog until you click **Next Step →**
+
+Every stage displays a non-blocking **color-coded overlay dialog** (emerald for success, crimson for failures, amber for safe TLS 1.2 PFS fallback, sky blue for isolated canary probes, violet for blocked downgrades) with **The Problem**, **The Solution**, and **Live Wire Evidence**, plus spotlight highlighting on the corresponding dashboard section. Press `Space` to pause/resume, `→` (`ArrowRight`) to advance, or `Esc` to close/stop the tour. Toggle **Overlays: ON/OFF** anytime in the header, or click any step pill in the 6-stage stepper to open its guide dialog.
