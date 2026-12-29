@@ -16,8 +16,8 @@
 | Evaluation Layer | Coverage / Status | Audit Confidence Assessment |
 |---|---|---|
 | **First-Party Code (`src/`, `scripts/`)** | **100% Audited** (13 Crypto Primitive(s) Inventoried) | 🟢 **HIGH** (Direct AST & SAST verified) |
-| **Third-Party Supply Chain** | **78.6%** (22 of 28 dependencies cataloged) | 🟡 MEDIUM (Known profiles assimilated) |
-| **Overall Audit Confidence Score** | **79.3%** | 🟡 MEDIUM (6 unassimilated supply chain dependencies) |
+| **Third-Party Supply Chain** | **83.3%** (30 of 36 dependencies cataloged) | 🟢 HIGH (Known profiles assimilated) |
+| **Overall Audit Confidence Score** | **83.8%** | 🟢 HIGH (6 unassimilated supply chain dependencies) |
 
 | **System OS Inventory** | **Pending Update** | 🟡 **Warning** (Local OS crypto components not yet inventoried) |
 
@@ -40,8 +40,8 @@
 
 | Component Name | Primitive | Key Length | Quantum Resistance Assessment | Provenance / Location(s) |
 |---|---|---|---|---|
-| `private-key@b4a6373b-7194-415e-98c1-9ea0110b022d` | unknown | N/A | Review key length for Grover resistance | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
-| `private-key@6ee29e39-69b2-4017-96a6-6492db53f0a3` | unknown | N/A | Review key length for Grover resistance | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
+| `private-key@701df745-b8b2-42eb-b683-0bf3b2bcf381` | unknown | N/A | Review key length for Grover resistance | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
+| `private-key@7ed8c234-fda8-4843-8248-bd3e613b3e1e` | unknown | N/A | Review key length for Grover resistance | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py` |
 | `SHA-384` | hash | 384 | Quantum-Resistant (Grover's proof) | First-Party Code (SAST/AST)<br>`src/tls_killswitch/certs.py:114`<br>`src/tls_killswitch/certs.py:164`<br>`src/tls_killswitch/tls_policy.py:15`<br>`src/tls_killswitch/tls_policy.py:16`<br>`src/tls_killswitch/tls_policy.py:74` |
 | `HMAC-SHA256` | mac | 256 | Quantum-Resistant (Grover's proof) | First-Party Code (SAST/AST)<br>`src/tls_killswitch/control_server.py:98` |
 | `SHA-256` | hash | 256 | Quantum-Resistant (Grover's proof) | First-Party Code (SAST/AST)<br>`src/tls_killswitch/killswitch.py:552`<br>`src/tls_killswitch/audit_log.py:1`<br>`src/tls_killswitch/audit_log.py:18`<br>`src/tls_killswitch/audit_log.py:52`<br>`src/tls_killswitch/audit_log.py:96`<br>`src/tls_killswitch/audit_log.py:146`<br>`src/tls_killswitch/audit_log.py:187`<br>`src/tls_killswitch/tls_policy.py:19`<br>`src/tls_killswitch/tls_policy.py:20`<br>`src/tls_killswitch/tls_policy.py:74`<br>`src/tls_killswitch/cli.py:231` |
