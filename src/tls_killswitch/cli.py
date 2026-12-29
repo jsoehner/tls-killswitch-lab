@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 import tempfile
+import threading
 import time
+import webbrowser
 from pathlib import Path
 
 from .audit_log import HashChainedAuditLogger
@@ -148,16 +151,33 @@ def run_demo(*, as_json: bool = False, key_algorithm: str = "ecdsa-p384") -> int
 
 
 def run_serve(args: argparse.Namespace) -> int:
-    pki = ensure_ephemeral_pki(Path(args.cert_dir), key_algorithm=args.key_algorithm)
-    flag_provider = FileBackedKillSwitchProvider(Path(args.flags))
-    audit_logger = HashChainedAuditLogger(Path(args.audit_log))
+    browser_host = "127.0.0.1" if args.host in ("0.0.0.0", "::", "") else args.host
+    dashboard_url = f"http://{browser_host}:{args.port}"
+    mode_label = "ephemeral (isolated temp state)" if args.ephemeral else "persistent"
 
-    with SimulatedUpstreamService(
-        cert_file=pki.server_cert,
-        key_file=pki.server_key,
-        host="127.0.0.1",
-        port=args.upstream_port,
-    ) as upstream:
+    with contextlib.ExitStack() as stack:
+        if args.ephemeral:
+            workdir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="tls-killswitch-ui-")))
+            cert_dir = workdir / "certs"
+            flags_path = workdir / "flags.json"
+            audit_path = workdir / "audit.jsonl"
+        else:
+            cert_dir = Path(args.cert_dir)
+            flags_path = Path(args.flags)
+            audit_path = Path(args.audit_log)
+
+        pki = ensure_ephemeral_pki(cert_dir, key_algorithm=args.key_algorithm)
+        flag_provider = FileBackedKillSwitchProvider(flags_path)
+        audit_logger = HashChainedAuditLogger(audit_path)
+
+        upstream = stack.enter_context(
+            SimulatedUpstreamService(
+                cert_file=pki.server_cert,
+                key_file=pki.server_key,
+                host="127.0.0.1",
+                port=args.upstream_port,
+            )
+        )
         controller = KillSwitchController(
             ca_cert=pki.ca_cert,
             flag_provider=flag_provider,
@@ -172,17 +192,27 @@ def run_serve(args: argparse.Namespace) -> int:
             upstream=upstream,
         )
         _banner("TLS 1.3 Kill Switch Lab — Interactive Control Dashboard")
-        print(f"  Dashboard URL   : http://{args.host}:{args.port}")
-        print(f"  Prometheus      : http://{args.host}:{args.port}/metrics")
+        print(f"  Dashboard URL   : {dashboard_url}")
+        print(f"  Prometheus      : {dashboard_url}/metrics")
         print(f"  Upstream TLS    : 127.0.0.1:{upstream.port} (SNI: localhost)")
+        print(f"  Mode            : {mode_label}")
         print(f"  Flags File      : {flag_provider.flags_path} ({flag_provider.provider_backend})")
         print(f"  Audit Log       : {audit_logger.log_path}")
         print("  Press Ctrl+C to stop.")
+
+        open_timer: threading.Timer | None = None
+        if args.open:
+            open_timer = threading.Timer(0.6, webbrowser.open, args=(dashboard_url,))
+            open_timer.daemon = True
+            open_timer.start()
+
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             print("\nShutting down cleanly...")
         finally:
+            if open_timer is not None:
+                open_timer.cancel()
             server.server_close()
     return 0
 
@@ -211,6 +241,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--audit-log", default=str(DEFAULT_AUDIT_PATH))
     p_serve.add_argument("--cert-dir", default=str(DEFAULT_CERT_DIR))
     p_serve.add_argument("--key-algorithm", choices=["ecdsa-p384", "rsa-4096"], default="ecdsa-p384")
+    p_serve.add_argument(
+        "--open",
+        action="store_true",
+        help="Automatically open the interactive dashboard in the default web browser.",
+    )
+    p_serve.add_argument(
+        "--ephemeral",
+        action="store_true",
+        help="Run with an isolated temporary directory for PKI, flags.json, and audit log (clean demo state).",
+    )
 
     p_status = sub.add_parser("status", help="Inspect current flags.json state and audit integrity.")
     p_status.add_argument("--flags", default=str(DEFAULT_FLAGS_PATH))

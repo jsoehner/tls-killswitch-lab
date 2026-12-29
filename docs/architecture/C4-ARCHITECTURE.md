@@ -108,12 +108,12 @@ flowchart TB
 | [`src/tls_killswitch/certs.py`](../../src/tls_killswitch/certs.py) | `PkiBundle`, `ensure_ephemeral_pki()` | Generates ephemeral Root CA and `localhost` leaf cert (ECDSA P-384 primary, RSA-4096 fallback). Discards CA private key immediately after signing. |
 | [`src/tls_killswitch/tls_policy.py`](../../src/tls_killswitch/tls_policy.py) | `TlsProfile`, `TLS12_PFS_AEAD_CIPHERS`, `SecurityPolicyViolation`, `validate_transport_policy()`, `build_client_context()`, `DynamicSslContextManager`, `inspect_ssl_socket()` | Defines hardened TLS 1.3 strict and TLS 1.2 PFS-only AEAD profiles, blocks legacy downgrade, and performs thread-safe zero-restart `SSLContext` swaps. |
 | [`src/tls_killswitch/audit_log.py`](../../src/tls_killswitch/audit_log.py) | `AuditEvent`, `AuditVerificationResult`, `HashChainedAuditLogger` | Appends canonical JSONL events linked by SHA-256 (`prev_hash` -> `event_hash`), resumes chain on restart, and detects tampering or deletions. |
-| [`src/tls_killswitch/flag_provider.py`](../../src/tls_killswitch/flag_provider.py) | `FileBackedKillSwitchProvider`, `_OpenFeatureFileAdapter` | Hot-reloads `config/flags.json` via `st_mtime_ns` and binds to CNCF `openfeature-sdk` when installed (stdlib fallback otherwise). |
-| [`src/tls_killswitch/killswitch.py`](../../src/tls_killswitch/killswitch.py) | `KillSwitchState`, `CanaryProbeResult`, `KillSwitchController` | Implements the FSM, circuit-breaker auto-trip, isolated TLS 1.3 canary probes, premature-restore blocking, and Prometheus `/metrics` rendering. |
+| [`src/tls_killswitch/flag_provider.py`](../../src/tls_killswitch/flag_provider.py) | `FileBackedKillSwitchProvider`, `_OpenFeatureFileAdapter`, `get_raw_document()` | Hot-reloads `config/flags.json` via `st_mtime_ns`, exposes raw JSON policy snapshots for the UI, and binds to CNCF `openfeature-sdk` when installed (stdlib fallback otherwise). |
+| [`src/tls_killswitch/killswitch.py`](../../src/tls_killswitch/killswitch.py) | `KillSwitchState`, `CanaryProbeResult`, `KillSwitchController`, `test_policy_guardrail()`, `reset_session()` | Implements the FSM, circuit-breaker auto-trip, isolated TLS 1.3 canary probes, premature-restore blocking, live downgrade guardrail testing, chain-preserving session reset, and Prometheus `/metrics` rendering. |
 | [`src/tls_killswitch/upstream_service.py`](../../src/tls_killswitch/upstream_service.py) | `UpstreamMode`, `SimulatedUpstreamService` | Multi-threaded TLS server switching instantaneously between `tls13_healthy` and `tls13_broken` (TLS 1.2 PFS only). |
 | [`src/tls_killswitch/gateway.py`](../../src/tls_killswitch/gateway.py) | `GatewayResponse`, `TlsGatewayClient` | Executes real TLS + HTTP/1.1 requests using the active `SSLContext` and feeds telemetry/errors back to `KillSwitchController`. |
-| [`src/tls_killswitch/control_server.py`](../../src/tls_killswitch/control_server.py) | `ControlPlaneServer`, `SECURITY_HEADERS` | Serves the zero-inline-JS/CSS educational UI, REST API (`/api/v1/*`), `/metrics`, strict security headers, and optional Bearer token auth. |
-| [`src/tls_killswitch/cli.py`](../../src/tls_killswitch/cli.py) | `run_demo()`, `run_serve()`, `main()` | Provides `tlsctl` subcommands (`demo`, `serve`, `status`, `trip`, `restore`, `audit verify`, `audit tail`). |
+| [`src/tls_killswitch/control_server.py`](../../src/tls_killswitch/control_server.py) | `ControlPlaneServer`, `SECURITY_HEADERS`, `_status_payload()` | Serves the zero-inline-JS/CSS interactive console, unified REST API (`/api/v1/*` including `POST /api/v1/policy/test-guardrail` and `POST /api/v1/demo/reset`), `/metrics`, strict CSP headers, and optional Bearer token auth. |
+| [`src/tls_killswitch/cli.py`](../../src/tls_killswitch/cli.py) | `run_demo()`, `run_serve()`, `main()` | Provides `tlsctl` subcommands (`demo`, `serve --ephemeral --open`, `status`, `trip`, `restore`, `audit verify`, `audit tail`). |
 
 ---
 
@@ -173,4 +173,24 @@ sequenceDiagram
 
     KS->>KS: Promote -> Atomic swap to TLS_1_3_STRICT
     KS->>AU: Append TLS13_REINTRODUCED
+```
+
+---
+
+## Interactive Browser Console & Guardrail Verification Flow
+
+```mermaid
+flowchart LR
+    Browser["Interactive Console (Zero-Inline CSP)"] <-->|"HTTP :8080 (Optional Bearer Auth)"| ControlPlane["control_server.py (:8080)"]
+    ControlPlane -->|"POST /api/v1/request"| Gateway["TlsGatewayClient (Live Traffic)"]
+    ControlPlane -->|"POST /api/v1/killswitch/* (trip / probe / restore)"| FSM["KillSwitchController"]
+    ControlPlane -->|"POST /api/v1/policy/test-guardrail"| Policy["validate_transport_policy()"]
+    ControlPlane -->|"POST /api/v1/demo/reset"| Reset["DEMO_SESSION_RESET (Chain Intact)"]
+    ControlPlane -->|"GET /api/v1/status, /api/v1/audit, /metrics"| Obs["Unified _status_payload() & Forensics"]
+    Gateway --> FSM
+    Policy -->|"POLICY_VIOLATION_BLOCKED"| Audit["HashChainedAuditLogger (SHA-256)"]
+    Reset --> Audit
+    FSM --> Audit
+    Obs -->|"flags_document"| Flags["OpenFeature flags.json"]
+    Obs --> Audit
 ```

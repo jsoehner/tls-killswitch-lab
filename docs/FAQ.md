@@ -57,3 +57,27 @@ gh attestation verify oci://ghcr.io/jsoehner/tls-killswitch-lab:latest --owner j
 docker run --rm --read-only --tmpfs /tmp ghcr.io/jsoehner/tls-killswitch-lab:latest -m tls_killswitch.cli demo
 ```
 The image runs as unprivileged `uid=65532` (`nonroot`) with **no shell (`/bin/sh` absent)**, **no package manager or `pip`**, root-owned immutable code/dependencies, and write access restricted solely to `/app/config`, `/app/logs`, and `/app/.runtime_certs` (`0700`).
+
+### Q12. How do I launch the interactive browser console locally or from the signed container?
+Use `./run_demo.sh --browser` for a clean ephemeral local session that automatically opens your default browser:
+```bash
+# Local runtime on default http://127.0.0.1:8080
+./run_demo.sh --browser
+
+# Custom port or headless/SSH session without auto-opening a browser
+./run_demo.sh --browser --port 9090 --upstream-port 19543 --no-open
+
+# Run inside the signed --read-only Chainguard distroless GHCR container
+./run_demo.sh --browser --run-container
+
+# Or call the CLI directly
+PYTHONPATH=src python3 -m tls_killswitch.cli serve --port 8080 --upstream-port 19443 --ephemeral --open
+```
+
+### Q13. Why does the interactive browser console avoid external CDNs, inline scripts, and inline styles?
+To uphold **ADR-0004** (`Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'`) and **ADR-0006** (0-CVE Chainguard distroless footprint):
+- Zero inline `<script>` / `<style>` tags, zero `style=` / `on*=` attributes, and zero `.style.` DOM mutations (enforced automatically by `test_static_assets_csp_strict_compliance` in `tests/test_control_server.py`).
+- Zero external CDNs or Node build tools, keeping the console 100% self-contained, air-gap/offline friendly, and free of third-party frontend CVEs.
+
+### Q14. Does clicking "Reset Session" in the browser console break or truncate the SHA-256 audit log?
+No. `POST /api/v1/demo/reset` **never** deletes or rewrites audit history. It switches the upstream back to `tls13_healthy`, atomically returns the active `SSLContext` to `TLS_1_3_STRICT`, resets live failure/canary counters, updates `flags.json` to `enabled=false`, and **appends a `DEMO_SESSION_RESET` event** to the existing SHA-256 chain so verification stays `VALID`. To start each run with a completely fresh PKI bundle, flag file, and audit log, launch with `--ephemeral` (the default in `./run_demo.sh --browser`).

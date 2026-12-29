@@ -15,11 +15,14 @@ from typing import Any, Optional
 from .audit_log import HashChainedAuditLogger
 from .flag_provider import FileBackedKillSwitchProvider
 from .tls_policy import (
+    TLS12_PFS_AEAD_CIPHERS,
     ConnectionTelemetry,
     DynamicSslContextManager,
+    SecurityPolicyViolation,
     TlsProfile,
     build_client_context,
     inspect_ssl_socket,
+    validate_transport_policy,
 )
 
 
@@ -455,6 +458,107 @@ class KillSwitchController:
                 "state": self.state.value,
                 "profile": TlsProfile.TLS_1_3_STRICT.value,
                 "generation": generation,
+                "event_seq": event.seq,
+                "event_hash": event.event_hash,
+            }
+
+    def test_policy_guardrail(self, scenario: str, *, actor: str = "operator") -> dict[str, Any]:
+        """Exercise real transport-policy downgrade guardrails and record the blocked attempt."""
+        scenarios: dict[str, tuple[ssl.TLSVersion, ssl.TLSVersion, str]] = {
+            "tls10": (ssl.TLSVersion.TLSv1, ssl.TLSVersion.TLSv1_2, TLS12_PFS_AEAD_CIPHERS),
+            "tls11": (ssl.TLSVersion.TLSv1_1, ssl.TLSVersion.TLSv1_2, TLS12_PFS_AEAD_CIPHERS),
+            "static_rsa": (
+                ssl.TLSVersion.TLSv1_2,
+                ssl.TLSVersion.TLSv1_2,
+                "AES256-GCM-SHA384:RSA-AES256-GCM-SHA384",
+            ),
+            "cbc_sha1": (
+                ssl.TLSVersion.TLSv1_2,
+                ssl.TLSVersion.TLSv1_2,
+                "ECDHE-RSA-AES256-CBC-SHA384:ECDHE-RSA-AES128-SHA",
+            ),
+            "rc4_export": (
+                ssl.TLSVersion.TLSv1_2,
+                ssl.TLSVersion.TLSv1_2,
+                "ECDHE-ECDSA-RC4-SHA",
+            ),
+        }
+        if scenario not in scenarios:
+            valid = ", ".join(sorted(scenarios))
+            raise ValueError(f"Unknown guardrail scenario '{scenario}'. Valid scenarios: {valid}.")
+
+        params = scenarios[scenario]
+        try:
+            validate_transport_policy(*params)
+        except SecurityPolicyViolation as exc:
+            with self._lock:
+                self.policy_blocks_total += 1
+                self.audit_logger.record(
+                    event_type="POLICY_VIOLATION_BLOCKED",
+                    actor=actor,
+                    reason=f"Guardrail test '{scenario}' blocked: {exc}",
+                    previous_state=self.state.value,
+                    new_state=self.state.value,
+                    upstream_target=self.upstream_target,
+                    metadata={"scenario": scenario, "guardrail_test": True},
+                )
+                return {
+                    "blocked": True,
+                    "scenario": scenario,
+                    "reason": str(exc),
+                    "policy_blocks_total": self.policy_blocks_total,
+                }
+        return {
+            "blocked": False,
+            "scenario": scenario,
+            "reason": "Scenario unexpectedly passed transport policy validation.",
+            "policy_blocks_total": self.policy_blocks_total,
+        }
+
+    def reset_session(
+        self,
+        *,
+        actor: str = "operator",
+        reason: str = "Interactive demo session reset to TLS 1.3 baseline.",
+    ) -> dict[str, Any]:
+        """Reset live controller state back to TLS 1.3 strict while preserving the audit hash chain."""
+        with self._lock:
+            prev_state = self.state.value
+            if self.ssl_manager.get_profile() != TlsProfile.TLS_1_3_STRICT:
+                self.ssl_manager.swap_profile(TlsProfile.TLS_1_3_STRICT)
+            self.state = KillSwitchState.TLS13_ENFORCED
+            self.consecutive_failures = 0
+            self.consecutive_canary_passes = 0
+            self.last_telemetry = None
+            self.last_error = ""
+            self.last_trigger_source = "session_reset"
+            self.last_reason = reason
+            self.last_ticket_id = ""
+            self.last_state_change_epoch = time.time()
+
+            self.flag_provider.write_kill_switch_state(
+                enabled=False,
+                reason=reason,
+                actor=actor,
+                ticket_id="",
+            )
+
+            event = self.audit_logger.record(
+                event_type="DEMO_SESSION_RESET",
+                actor=actor,
+                reason=reason,
+                previous_state=prev_state,
+                new_state=self.state.value,
+                upstream_target=self.upstream_target,
+                metadata={
+                    "profile": TlsProfile.TLS_1_3_STRICT.value,
+                    "ssl_context_generation": self.ssl_manager.get_metadata()["generation"],
+                },
+            )
+            return {
+                "state": self.state.value,
+                "profile": TlsProfile.TLS_1_3_STRICT.value,
+                "generation": self.ssl_manager.get_metadata()["generation"],
                 "event_seq": event.seq,
                 "event_hash": event.event_hash,
             }

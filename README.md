@@ -40,11 +40,17 @@ Rolling out strict TLS 1.3 occasionally hits real-world regressions: ossified mi
 # `gh` is authenticated, then executes the 6-stage real-wire TLS demo
 ./run_demo.sh
 
-# Strictly pull from ghcr.io, verify SLSA provenance & uid=10001, then run
+# Launch the interactive browser console with clean ephemeral state (auto-opens browser)
+./run_demo.sh --browser
+
+# Strictly pull from ghcr.io, verify SLSA provenance & uid=65532, then run
 ./run_demo.sh --verify-ghcr
 
 # Verify and execute the 6-stage demo directly inside the signed GHCR container
 ./run_demo.sh --run-container
+
+# Serve the interactive browser console from the signed --read-only GHCR container
+./run_demo.sh --browser --run-container
 ```
 
 Executes an ephemeral ECDSA P-384 Root CA + real multi-threaded local OpenSSL server through all 6 stages:
@@ -57,13 +63,25 @@ Executes an ephemeral ECDSA P-384 Root CA + real multi-threaded local OpenSSL se
 
 Pass `--json` for structured machine-readable output or `--key-algorithm rsa-4096` to test the RSA-4096 fallback PKI profile.
 
-### 2. Launch the Interactive Educational Dashboard
+### 2. Launch the Interactive Browser Console
+
+![Interactive Browser Console Overview](docs/images/tls-interactive-browser-console.png)
 
 ```bash
-PYTHONPATH=src python3 -m tls_killswitch.cli serve --port 8080 --upstream-port 19443
+# Quickest clean-state browser demo (auto-opens http://127.0.0.1:8080)
+./run_demo.sh --browser
+
+# Or invoke the CLI directly (add --ephemeral for isolated temp state, --open to auto-open)
+PYTHONPATH=src python3 -m tls_killswitch.cli serve --port 8080 --upstream-port 19443 --ephemeral --open
 ```
 
-Open `http://127.0.0.1:8080` to click through fault injection, manual/auto tripping, isolated canary probes, Prometheus metrics (`/metrics`), and live hash-chained audit inspection.
+Open `http://127.0.0.1:8080` to explore the CSP-strict interactive console featuring:
+- **6-Stage Guided Walkthrough & Auto-Play Tour** (plus **Reset Session** with intact audit chaining)
+- **Live SVG Architecture & Wire-Flow Diagram** updating in real time as contexts hot-swap
+- **Live Traffic Generator (1 req/s)** and chronological **Wire Handshake Stream**
+- **Policy Downgrade Guardrail Tester** (TLS 1.0, TLS 1.1, Static RSA, CBC/SHA-1, RC4, premature restore)
+- **Tabbed Forensics Panel** (filterable **SHA-256 Hash-Chained Audit Log** with row inspector, live **OpenFeature `flags.json`**, and **Prometheus `/metrics`**)
+- Optional in-memory **Bearer Token** unlock bar when `TLS_KILLSWITCH_ADMIN_TOKEN` is enabled
 
 ### 3. Run from GitHub Container Registry (`ghcr.io`)
 
@@ -136,12 +154,12 @@ stateDiagram-v2
 
 ## Architecture Decisions (ADRs)
 
+- **[ADR-0007: CSP-Strict Interactive Browser Console & Ephemeral Demo Mode](docs/adr/0007-csp-strict-interactive-browser-console-and-ephemeral-demo-mode.md)** — Delivers a zero-dependency, strict-CSP browser walkthrough (`./run_demo.sh --browser`), ephemeral demo state, live guardrail tester, and chain-preserving reset.
 - **[ADR-0006: Zero-CVE Chainguard Distroless Base & Auto SemVer Tagging](docs/adr/0006-zero-cve-chainguard-distroless-and-auto-semver-tagging.md)** — Cuts image CVEs from `216 → 0` using digest-pinned Chainguard distroless (`uid=65532`, `--read-only`) and bumps `vX.Y.Z` image tags on every push.
 - **[ADR-0005: Multi-Arch Hardened Container Pipeline & GHCR Provenance](docs/adr/0005-multi-arch-ghcr-container-pipeline-and-provenance.md)** — Gates GHCR publishing on smoke tests and Trivy scans with multi-arch `amd64`/`arm64` manifests and SLSA provenance.
 - **[ADR-0004: Hash-Chained Audit Logging & Security Headers](docs/adr/0004-hash-chained-audit-logging-and-security-headers.md)** — Enforces SHA-256 hash-chained JSONL logs, optional Bearer token auth, and strict HTTP security headers.
-- **[ADR-0003: Isolated Canary Probing Before TLS 1.3 Reintroduction](docs/adr/0003-canary-probing-before-tls13-reintroduction.md)** — Requires 3/3 consecutive isolated TLS 1.3 probes before promoting traffic off TLS 1.2 PFS.
 
-To browse all 6 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
+To browse all 7 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
 
 ---
 

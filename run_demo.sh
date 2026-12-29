@@ -11,6 +11,10 @@ VERIFY_GHCR=0
 RUN_CONTAINER=0
 SKIP_PREFLIGHT=0
 JSON_MODE=0
+BROWSER_MODE=0
+UI_PORT=8080
+UPSTREAM_PORT=19443
+NO_OPEN=0
 DEMO_ARGS=()
 
 usage() {
@@ -18,15 +22,22 @@ usage() {
 Usage: ./run_demo.sh [OPTIONS] [-- CLI_DEMO_OPTIONS]
 
 Runs pre-flight GHCR container run & SLSA provenance verification steps before
-launching the 6-stage real-wire TLS 1.3 kill-switch demonstration.
+launching the 6-stage real-wire TLS 1.3 kill-switch demonstration or interactive
+browser console.
 
 Options:
+  --browser, --ui     Launch the interactive browser console (ephemeral clean
+                      demo state) and open it in your default browser.
+  --port <port>       Dashboard HTTP port for --browser mode (default: ${UI_PORT}).
+  --upstream-port <p> Simulated upstream TLS port for local --browser mode
+                      (default: ${UPSTREAM_PORT}).
+  --no-open           Do not automatically open the OS browser in --browser mode.
   --verify-ghcr       Strictly pull the distroless GHCR image, verify SLSA build
                       provenance (gh attestation verify), and verify non-root
                       uid=65532 with no shell (/bin/sh absent) before running.
   --run-container     Verify the GHCR image (unless --skip-preflight is set) and
-                      execute the 6-stage demo inside the signed --read-only
-                      distroless container.
+                      execute the demo (or --browser dashboard) inside the
+                      signed --read-only distroless container.
   --skip-preflight    Skip the pre-flight GHCR banner and verification checks.
   --image <ref>       Override container image reference
                       (default: ${IMAGE_REF}).
@@ -44,6 +55,24 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --browser|--ui)
+      BROWSER_MODE=1
+      shift
+      ;;
+    --port)
+      [[ $# -ge 2 ]] || { echo "Error: --port requires a value" >&2; exit 2; }
+      UI_PORT="$2"
+      shift 2
+      ;;
+    --upstream-port)
+      [[ $# -ge 2 ]] || { echo "Error: --upstream-port requires a value" >&2; exit 2; }
+      UPSTREAM_PORT="$2"
+      shift 2
+      ;;
+    --no-open)
+      NO_OPEN=1
+      shift
+      ;;
     --verify-ghcr)
       VERIFY_GHCR=1
       shift
@@ -91,6 +120,26 @@ print_banner() {
   printf '\n%s\n' "=========================================================================="
   printf '  %s\n' "$1"
   printf '%s\n' "=========================================================================="
+}
+
+open_browser_when_ready() {
+  local url="$1"
+  local status_url="${url}/api/v1/status"
+  (
+    for _ in $(seq 1 40); do
+      if python3 -c "import urllib.request; urllib.request.urlopen('${status_url}', timeout=1)" >/dev/null 2>&1; then
+        if command -v xdg-open >/dev/null 2>&1; then
+          xdg-open "${url}" >/dev/null 2>&1 || true
+        elif command -v open >/dev/null 2>&1; then
+          open "${url}" >/dev/null 2>&1 || true
+        else
+          python3 -m webbrowser "${url}" >/dev/null 2>&1 || true
+        fi
+        exit 0
+      fi
+      sleep 0.25
+    done
+  ) &
 }
 
 run_strict_ghcr_checks() {
@@ -143,14 +192,40 @@ EOF
         echo "  -> Note: live attestation check skipped or unreachable (offline/registry issue); continuing to local demo."
       fi
       echo ""
-      echo "  Tip: Run './run_demo.sh --verify-ghcr' to pull & verify uid=65532 distroless, or"
+      echo "  Tip: Run './run_demo.sh --browser' for the interactive browser console,"
+      echo "       './run_demo.sh --browser --run-container' to serve it from GHCR distroless,"
+      echo "       './run_demo.sh --verify-ghcr' to pull & verify uid=65532 distroless, or"
       echo "       './run_demo.sh --run-container' to execute the demo inside the --read-only container."
     else
       echo ""
-      echo "  Tip: Run './run_demo.sh --verify-ghcr' to pull, verify SLSA provenance & uid=65532,"
+      echo "  Tip: Run './run_demo.sh --browser' for the interactive browser console,"
+      echo "       './run_demo.sh --verify-ghcr' to pull, verify SLSA provenance & uid=65532,"
       echo "       or './run_demo.sh --run-container' to execute the demo inside the --read-only container."
     fi
   fi
+fi
+
+if [[ "${BROWSER_MODE}" -eq 1 ]]; then
+  if [[ "${RUN_CONTAINER}" -eq 1 ]]; then
+    URL="http://127.0.0.1:${UI_PORT}"
+    echo ""
+    echo "Launching interactive browser console inside --read-only distroless ${IMAGE_REF} at ${URL}..."
+    if [[ "${NO_OPEN}" -eq 0 ]]; then
+      open_browser_when_ready "${URL}"
+    fi
+    exec docker run --rm --read-only --tmpfs /tmp -p "${UI_PORT}:8080" "${IMAGE_REF}" \
+      -m tls_killswitch.cli serve --host 0.0.0.0 --port 8080 --upstream-port 19443 --ephemeral
+  fi
+
+  OPEN_FLAG=()
+  if [[ "${NO_OPEN}" -eq 0 ]]; then
+    OPEN_FLAG=(--open)
+  fi
+  echo ""
+  echo "Launching interactive browser console at http://127.0.0.1:${UI_PORT} (ephemeral state)..."
+  exec python3 -m tls_killswitch.cli serve \
+    --host 127.0.0.1 --port "${UI_PORT}" --upstream-port "${UPSTREAM_PORT}" \
+    --ephemeral ${OPEN_FLAG[@]+"${OPEN_FLAG[@]}"}
 fi
 
 if [[ "${RUN_CONTAINER}" -eq 1 ]]; then

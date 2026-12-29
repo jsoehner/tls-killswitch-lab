@@ -201,6 +201,10 @@ class FileBackedKillSwitchProvider:
         meta["flags_path"] = str(self.flags_path)
         return meta
 
+    def get_raw_document(self) -> dict[str, Any]:
+        """Return a deep copy of the live OpenFeature JSON document."""
+        return json.loads(json.dumps(self._reload_if_changed()))
+
     def write_kill_switch_state(
         self,
         enabled: bool,

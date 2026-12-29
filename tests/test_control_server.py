@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -61,9 +62,19 @@ def test_security_headers_metrics_and_api_lifecycle(tmp_path: Path) -> None:
             assert lower_headers["x-content-type-options"] == "nosniff"
             assert "max-age=31536000" in lower_headers["strict-transport-security"]
 
+            # Status includes flags_document and upstream metadata consistently
+            _, _, status_raw = _http(f"{base}/api/v1/status")
+            status_payload = json.loads(status_raw)
+            assert status_payload["upstream_mode"] == "tls13_healthy"
+            assert status_payload["upstream_port"] == upstream.port
+            assert status_payload["auth_required"] is False
+            assert "flags" in status_payload["flags_document"]
+
             # Live request
             _, _, req_body = _http(f"{base}/api/v1/request", method="POST", body={})
-            assert json.loads(req_body)["request"]["protocol"] == "TLSv1.3"
+            req_data = json.loads(req_body)
+            assert req_data["request"]["protocol"] == "TLSv1.3"
+            assert req_data["status"]["upstream_mode"] == "tls13_healthy"
 
             # Trip + verify fallback request
             _http(f"{base}/api/v1/killswitch/trip", method="POST", body={"reason": "test trip"})
@@ -110,6 +121,14 @@ def test_optional_bearer_token_guard(tmp_path: Path) -> None:
                 _http(f"{base}/api/v1/killswitch/trip", method="POST", body={"reason": "no auth"})
             assert exc_info.value.code == 401
 
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                _http(f"{base}/api/v1/policy/test-guardrail", method="POST", body={"scenario": "tls10"})
+            assert exc_info.value.code == 401
+
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                _http(f"{base}/api/v1/demo/reset", method="POST", body={})
+            assert exc_info.value.code == 401
+
             status, _, _ = _http(
                 f"{base}/api/v1/killswitch/trip",
                 method="POST",
@@ -117,6 +136,117 @@ def test_optional_bearer_token_guard(tmp_path: Path) -> None:
                 headers={"Authorization": "Bearer ephemeral-test-token"},
             )
             assert status == 200
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3.0)
+
+
+def test_guardrail_tester_and_demo_reset(tmp_path: Path) -> None:
+    pki = ensure_ephemeral_pki(tmp_path / "certs")
+    fp = FileBackedKillSwitchProvider(tmp_path / "flags.json")
+    audit = HashChainedAuditLogger(tmp_path / "audit.jsonl")
+
+    with SimulatedUpstreamService(cert_file=pki.server_cert, key_file=pki.server_key, port=0) as upstream:
+        controller = KillSwitchController(
+            ca_cert=pki.ca_cert,
+            flag_provider=fp,
+            audit_logger=audit,
+            upstream_target=f"localhost:{upstream.port}",
+        )
+        gateway = TlsGatewayClient(controller, "127.0.0.1", upstream.port)
+        server, thread = start_control_server_in_thread(
+            host="127.0.0.1",
+            port=0,
+            controller=controller,
+            gateway=gateway,
+            upstream=upstream,
+            admin_token="",
+        )
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            # Exercise all 5 downgrade guardrail scenarios
+            scenarios = ("tls10", "tls11", "static_rsa", "cbc_sha1", "rc4_export")
+            for idx, scenario in enumerate(scenarios, start=1):
+                code, _, raw = _http(
+                    f"{base}/api/v1/policy/test-guardrail",
+                    method="POST",
+                    body={"scenario": scenario},
+                )
+                assert code == 200
+                payload = json.loads(raw)
+                assert payload["guardrail"]["blocked"] is True
+                assert payload["guardrail"]["scenario"] == scenario
+                assert payload["guardrail"]["policy_blocks_total"] == idx
+
+            # Unknown scenario returns 400
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                _http(f"{base}/api/v1/policy/test-guardrail", method="POST", body={"scenario": "invalid"})
+            assert exc_info.value.code == 400
+
+            # Break upstream + trip + reset restores clean state while preserving audit chain
+            _http(f"{base}/api/v1/upstream/mode", method="POST", body={"mode": "tls13_broken"})
+            _http(f"{base}/api/v1/killswitch/trip", method="POST", body={"reason": "trip before reset"})
+            code, _, reset_raw = _http(f"{base}/api/v1/demo/reset", method="POST", body={})
+            assert code == 200
+            reset_payload = json.loads(reset_raw)
+            assert reset_payload["upstream_mode"] == "tls13_healthy"
+            assert reset_payload["status"]["state"] == "TLS13_ENFORCED"
+            assert reset_payload["status"]["consecutive_failures"] == 0
+            assert reset_payload["status"]["consecutive_canary_passes"] == 0
+            assert reset_payload["status"]["audit_chain"]["valid"] is True
+
+            _, _, audit_raw = _http(f"{base}/api/v1/audit?limit=50")
+            audit_payload = json.loads(audit_raw)
+            assert audit_payload["verification"]["valid"] is True
+            event_types = {ev["event_type"] for ev in audit_payload["events"]}
+            assert "POLICY_VIOLATION_BLOCKED" in event_types
+            assert "DEMO_SESSION_RESET" in event_types
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3.0)
+
+
+def test_static_assets_csp_strict_compliance(tmp_path: Path) -> None:
+    pki = ensure_ephemeral_pki(tmp_path / "certs")
+    fp = FileBackedKillSwitchProvider(tmp_path / "flags.json")
+    audit = HashChainedAuditLogger(tmp_path / "audit.jsonl")
+
+    with SimulatedUpstreamService(cert_file=pki.server_cert, key_file=pki.server_key, port=0) as upstream:
+        controller = KillSwitchController(
+            ca_cert=pki.ca_cert,
+            flag_provider=fp,
+            audit_logger=audit,
+            upstream_target=f"localhost:{upstream.port}",
+        )
+        gateway = TlsGatewayClient(controller, "127.0.0.1", upstream.port)
+        server, thread = start_control_server_in_thread(
+            host="127.0.0.1",
+            port=0,
+            controller=controller,
+            gateway=gateway,
+            upstream=upstream,
+            admin_token="",
+        )
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            html_status, _, html = _http(f"{base}/")
+            css_status, _, css = _http(f"{base}/styles.css")
+            js_status, _, js = _http(f"{base}/app.js")
+            assert html_status == 200
+            assert css_status == 200 and len(css) > 100
+            assert js_status == 200 and len(js) > 100
+
+            # No inline <style> tags, no inline <script> body, no style= or on*= attributes
+            assert re.search(r"<style\b", html, flags=re.IGNORECASE) is None
+            inline_scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", html, flags=re.IGNORECASE | re.DOTALL)
+            assert all(body.strip() == "" for body in inline_scripts)
+            assert re.search(r"\bstyle\s*=", html, flags=re.IGNORECASE) is None
+            assert re.search(r"\bon[a-z]+\s*=", html, flags=re.IGNORECASE) is None
+
+            # No DOM .style. mutations in app.js
+            assert ".style." not in js
         finally:
             server.shutdown()
             server.server_close()

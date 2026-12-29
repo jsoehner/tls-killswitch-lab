@@ -103,6 +103,15 @@ class _ControlHandler(BaseHTTPRequestHandler):
         )
         return False
 
+    def _status_payload(self) -> dict[str, Any]:
+        server: ControlPlaneServer = self.server  # type: ignore[assignment]
+        snap = server.controller.snapshot()
+        snap["upstream_mode"] = server.upstream.mode.value
+        snap["upstream_port"] = server.upstream.port
+        snap["auth_required"] = bool(server.admin_token)
+        snap["flags_document"] = server.controller.flag_provider.get_raw_document()
+        return snap
+
     def _serve_static(self, rel_name: str) -> None:
         target = (STATIC_DIR / rel_name).resolve()
         try:
@@ -132,11 +141,7 @@ class _ControlHandler(BaseHTTPRequestHandler):
             self._send_bytes(HTTPStatus.OK, "text/plain; version=0.0.4; charset=utf-8", body)
             return
         if path == "/api/v1/status":
-            snap = server.controller.snapshot()
-            snap["upstream_mode"] = server.upstream.mode.value
-            snap["upstream_port"] = server.upstream.port
-            snap["auth_required"] = bool(server.admin_token)
-            self._send_json(HTTPStatus.OK, snap)
+            self._send_json(HTTPStatus.OK, self._status_payload())
             return
         if path == "/api/v1/audit":
             query = parse_qs(parsed.query)
@@ -166,7 +171,7 @@ class _ControlHandler(BaseHTTPRequestHandler):
 
         if path == "/api/v1/request":
             resp = server.gateway.send_request()
-            self._send_json(HTTPStatus.OK, {"request": asdict(resp), "status": server.controller.snapshot()})
+            self._send_json(HTTPStatus.OK, {"request": asdict(resp), "status": self._status_payload()})
             return
 
         if path == "/api/v1/upstream/mode":
@@ -189,7 +194,7 @@ class _ControlHandler(BaseHTTPRequestHandler):
                 upstream_target=f"localhost:{server.upstream.port}",
                 metadata={"upstream_mode": mode.value},
             )
-            self._send_json(HTTPStatus.OK, {"upstream_mode": mode.value, "status": server.controller.snapshot()})
+            self._send_json(HTTPStatus.OK, {"upstream_mode": mode.value, "status": self._status_payload()})
             return
 
         if path == "/api/v1/killswitch/trip":
@@ -197,7 +202,7 @@ class _ControlHandler(BaseHTTPRequestHandler):
             actor = str(body.get("actor") or "operator")
             ticket_id = str(body.get("ticket_id") or "INC-DEMO")
             result = server.controller.trip(reason=reason, actor=actor, ticket_id=ticket_id)
-            self._send_json(HTTPStatus.OK, {"result": result, "status": server.controller.snapshot()})
+            self._send_json(HTTPStatus.OK, {"result": result, "status": self._status_payload()})
             return
 
         if path == "/api/v1/killswitch/probe":
@@ -206,7 +211,7 @@ class _ControlHandler(BaseHTTPRequestHandler):
                 port=server.upstream.port,
                 server_hostname="localhost",
             )
-            self._send_json(HTTPStatus.OK, {"probe": asdict(probe), "status": server.controller.snapshot()})
+            self._send_json(HTTPStatus.OK, {"probe": asdict(probe), "status": self._status_payload()})
             return
 
         if path == "/api/v1/killswitch/restore":
@@ -222,9 +227,35 @@ class _ControlHandler(BaseHTTPRequestHandler):
                     force=force,
                 )
             except RuntimeError as exc:
-                self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "status": server.controller.snapshot()})
+                self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "status": self._status_payload()})
                 return
-            self._send_json(HTTPStatus.OK, {"result": result, "status": server.controller.snapshot()})
+            self._send_json(HTTPStatus.OK, {"result": result, "status": self._status_payload()})
+            return
+
+        if path == "/api/v1/policy/test-guardrail":
+            scenario = str(body.get("scenario", "")).strip()
+            actor = str(body.get("actor") or "operator")
+            try:
+                result = server.controller.test_policy_guardrail(scenario, actor=actor)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc), "status": self._status_payload()})
+                return
+            self._send_json(HTTPStatus.OK, {"guardrail": result, "status": self._status_payload()})
+            return
+
+        if path == "/api/v1/demo/reset":
+            actor = str(body.get("actor") or "operator")
+            reason = str(body.get("reason") or "Interactive demo session reset to TLS 1.3 baseline.")
+            server.upstream.set_mode(UpstreamMode.TLS13_HEALTHY)
+            result = server.controller.reset_session(actor=actor, reason=reason)
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "reset": result,
+                    "upstream_mode": server.upstream.mode.value,
+                    "status": self._status_payload(),
+                },
+            )
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})

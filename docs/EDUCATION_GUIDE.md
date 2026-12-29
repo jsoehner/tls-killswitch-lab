@@ -90,6 +90,22 @@ Stage 6: Controlled TLS 1.3 Reintroduction & Audit Verification
   -> SHA-256 hash-chained JSONL audit log verifies VALID end-to-end
 ```
 
+### Interactive Browser Walkthrough
+
+Prefer to explore step by step in a browser? Launch the CSP-strict console with isolated ephemeral state:
+
+```bash
+# Local Python runtime (auto-opens http://127.0.0.1:8080)
+./run_demo.sh --browser
+
+# Signed --read-only Chainguard distroless GHCR container
+./run_demo.sh --browser --run-container
+```
+
+![Interactive Browser Console Overview](images/tls-interactive-browser-console.png)
+
+Use the **6-Stage Guided Walkthrough** and **Auto-Play 6-Stage Tour**, watch the live **SVG Architecture & Wire-Flow Diagram** flip between TLS 1.3 and TLS 1.2 (PFS), toggle the **1 req/s Live Traffic Generator**, trigger real downgrade rejections via the **Policy Downgrade Guardrail Tester** (`TLS 1.0`, `TLS 1.1`, `Static RSA`, `CBC/SHA-1`, `RC4`, and premature restore), and inspect every hash-chain link and OpenFeature flag in the forensics panel.
+
 ---
 
 ## 5. Tamper-Evident Audit Logging (Why Hash Chaining Matters)
