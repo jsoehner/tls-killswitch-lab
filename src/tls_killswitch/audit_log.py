@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import sys
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -73,9 +74,20 @@ class HashChainedAuditLogger:
                 if stripped:
                     last_line = stripped
         if last_line:
-            record = json.loads(last_line)
-            self._seq = int(record.get("seq", 0))
-            self._prev_hash = str(record.get("event_hash", GENESIS_HASH))
+            try:
+                record = json.loads(last_line)
+                self._seq = int(record.get("seq", 0))
+                self._prev_hash = str(record.get("event_hash", GENESIS_HASH))
+            except (json.JSONDecodeError, TypeError, ValueError):
+                # A corrupted tail must not crash startup. Resume from genesis so
+                # the next recorded event breaks the chain visibly, and verify()
+                # will report the tampering instead of failing with a raw traceback.
+                print(
+                    f"WARNING: audit log '{self.log_path}' has a corrupted final line; "
+                    "resuming from genesis. Run 'tlsctl audit verify' — the chain will "
+                    "be reported as TAMPERED until the log is restored.",
+                    file=sys.stderr,
+                )
 
     def record(
         self,

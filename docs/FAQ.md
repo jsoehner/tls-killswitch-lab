@@ -34,7 +34,14 @@ Export `TLS_KILLSWITCH_ADMIN_TOKEN` before launching `tlsctl serve` (or pass it 
 export TLS_KILLSWITCH_ADMIN_TOKEN="your-random-secret-token"
 PYTHONPATH=src python3 -m tls_killswitch.cli serve
 ```
-All mutating `POST /api/v1/*` endpoints immediately enforce constant-time (`hmac.compare_digest`) `Authorization: Bearer <token>` checks. No hardcoded secrets exist in the repository.
+All mutating `POST /api/v1/*` endpoints **and** the `GET /api/v1/audit` trail immediately enforce constant-time (`hmac.compare_digest`) `Authorization: Bearer <token>` checks. No hardcoded secrets exist in the repository.
+
+If the server binds any non-loopback address without a token, it prints a prominent stderr warning. To make that a hard startup failure instead, set `TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN=1` (already the default in `docker-compose.yml`):
+```bash
+export TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN=1
+```
+
+> **Note:** `GET /api/v1/status` and `/metrics` remain unauthenticated so the dashboard and Prometheus can bootstrap; they expose operational state only, never credentials or the full audit trail.
 
 ### Q9. How do I verify the audit log hasn't been tampered with?
 ```bash
@@ -96,3 +103,16 @@ Yes. Open or share the pre-recorded 58.5-second 720p H.264 video at [`docs/video
 ```bash
 PYTHONPATH=src python3 scripts/record_demo_video.py --pace-ms 6000
 ```
+
+### Q17. What stops an attacker on the network from remotely tripping or resetting my kill switch?
+Three layers, per [ADR-0008](adr/0008-control-plane-auth-enforcement-and-runtime-hardening.md):
+1. **Bearer token enforcement:** `TLS_KILLSWITCH_ADMIN_TOKEN` protects every mutating `POST /api/v1/*` endpoint **and** `GET /api/v1/audit` with constant-time (`hmac.compare_digest`) validation.
+2. **External-bind guard:** if the server binds any non-loopback address without a token, it prints a loud stderr warning; `TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN=1` turns that into a hard startup failure (the default in `docker-compose.yml`).
+3. **Least exposure:** the optional `flagd` sidecar binds its gRPC port to `127.0.0.1` only.
+
+Generate a strong token with `openssl rand -hex 32` and export it before `tlsctl serve` or `docker compose up`. `GET /api/v1/status` and `/metrics` remain open by design (Prometheus/dashboard bootstrap) and expose operational state only — never credentials or the audit trail.
+
+### Q18. How does the lab defend against resource-exhaustion and tampered runtime state?
+- **Bounded gateway reads:** upstream responses are capped at 1 MiB (`MAX_RESPONSE_BYTES` in `gateway.py`); exceeding the cap aborts the connection and feeds the circuit-breaker failure counter instead of buffering unbounded data.
+- **PKI bundle integrity:** before reusing a persisted certificate bundle, `certs.py` verifies the leaf was signed by the persisted Root CA and that `server.key` matches `server.crt`; a swapped key or rogue certificate triggers full regeneration.
+- **Graceful degradation:** malformed integer flag values fall back to safe defaults, and a corrupted audit-log tail warns on stderr and resumes from genesis — the hash chain then visibly reports `TAMPERED` on the next `tlsctl audit verify` instead of the process crashing.

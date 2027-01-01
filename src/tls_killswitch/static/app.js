@@ -607,11 +607,23 @@ async function refreshMetrics() {
 async function refreshAll() {
   const [statusRes, auditRes] = await Promise.all([
     fetch("/api/v1/status"),
-    fetch("/api/v1/audit?limit=100"),
+    fetch("/api/v1/audit?limit=100", { headers: getHeaders() }),
   ]);
   const status = await statusRes.json();
-  const audit = await auditRes.json();
   renderStatus(status);
+
+  if (!auditRes.ok) {
+    if (auditRes.status === 401) {
+      document.getElementById("auth-bar").classList.remove("hidden");
+      setBanner("Audit endpoint requires a Bearer token. Enter TLS_KILLSWITCH_ADMIN_TOKEN above.", true);
+    }
+    if (!document.getElementById("panel-metrics").classList.contains("hidden")) {
+      await refreshMetrics();
+    }
+    return;
+  }
+
+  const audit = await auditRes.json();
   renderAudit(audit.events);
 
   if (!document.getElementById("panel-metrics").classList.contains("hidden")) {

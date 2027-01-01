@@ -174,10 +174,19 @@ class FileBackedKillSwitchProvider:
     def _read_int_flag(self, flag_key: str, default_value: int) -> int:
         doc = self._reload_if_changed()
         flag_cfg = doc.get("flags", {}).get(flag_key, {})
+        if isinstance(flag_cfg, bool):
+            # bool is a subclass of int; never treat True/False as a numeric flag.
+            return max(1, int(default_value))
         if isinstance(flag_cfg, int):
             return max(1, flag_cfg)
+        if not isinstance(flag_cfg, dict):
+            return max(1, int(default_value))
         value = flag_cfg.get("value", default_value)
-        return max(1, int(value))
+        try:
+            return max(1, int(value))
+        except (TypeError, ValueError):
+            # Malformed flag values must never crash a live request path.
+            return max(1, int(default_value))
 
     def get_kill_switch_enabled(self) -> bool:
         if self._of_client is not None:

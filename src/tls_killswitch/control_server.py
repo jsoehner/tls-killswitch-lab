@@ -38,6 +38,16 @@ _CONTENT_TYPES = {
     ".png": "image/png",
 }
 
+# Bind addresses that keep the control plane local-only.
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def _is_external_bind(host: str) -> bool:
+    """True when binding would expose the control plane beyond the local machine."""
+    normalized = (host or "").strip().lower()
+    # "", "0.0.0.0", and "::" all bind every interface.
+    return normalized not in _LOOPBACK_HOSTS
+
 
 class ControlPlaneServer(ThreadingHTTPServer):
     allow_reuse_address = True
@@ -57,6 +67,25 @@ class ControlPlaneServer(ThreadingHTTPServer):
         self.upstream = upstream
         env_token = os.environ.get("TLS_KILLSWITCH_ADMIN_TOKEN", "")
         self.admin_token = env_token if admin_token is None else admin_token
+        self.require_admin_token = (
+            os.environ.get("TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN", "").strip().lower()
+            in {"1", "true", "yes", "on"}
+        )
+        if _is_external_bind(server_address[0]) and not self.admin_token:
+            message = (
+                f"Refusing to start an unauthenticated control plane on external bind "
+                f"address '{server_address[0]}'. Set TLS_KILLSWITCH_ADMIN_TOKEN to a "
+                f"strong random secret, or bind to 127.0.0.1."
+            )
+            if self.require_admin_token:
+                raise RuntimeError(message)
+            import sys
+
+            print(
+                f"WARNING: {message} "
+                "Any network peer can trip/restore the kill switch without credentials.",
+                file=sys.stderr,
+            )
         super().__init__(server_address, _ControlHandler)
 
 
@@ -144,6 +173,10 @@ class _ControlHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, self._status_payload())
             return
         if path == "/api/v1/audit":
+            # The audit trail records actors, reasons, and ticket ids; protect it
+            # with the same Bearer token gate used for mutating endpoints.
+            if not self._check_auth():
+                return
             query = parse_qs(parsed.query)
             limit = min(200, max(1, int(query.get("limit", ["40"])[0])))
             verification = server.controller.audit_logger.verify()

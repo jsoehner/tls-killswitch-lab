@@ -30,6 +30,11 @@ class GatewayResponse:
     upstream_payload: dict[str, Any] = field(default_factory=dict)
 
 
+# Hard cap on a single upstream response body. A compromised or malicious
+# upstream must not be able to exhaust gateway memory with an unbounded stream.
+MAX_RESPONSE_BYTES = 1_048_576  # 1 MiB
+
+
 class TlsGatewayClient:
     """Routes live HTTPS requests through KillSwitchController's hot-swappable SSLContext."""
 
@@ -66,11 +71,18 @@ class TlsGatewayClient:
                     tls_sock.sendall(req)
 
                     chunks: list[bytes] = []
+                    total_bytes = 0
                     while True:
                         chunk = tls_sock.recv(4096)
                         if not chunk:
                             break
                         chunks.append(chunk)
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_RESPONSE_BYTES:
+                            raise ValueError(
+                                f"Upstream response exceeded maximum allowed size "
+                                f"({MAX_RESPONSE_BYTES} bytes); aborting connection."
+                            )
                     raw_resp = b"".join(chunks).decode("utf-8", errors="replace")
                     _, _, body = raw_resp.partition("\r\n\r\n")
                     payload = json.loads(body) if body.strip() else {}
@@ -88,7 +100,7 @@ class TlsGatewayClient:
                 latency_ms=latency_ms,
                 upstream_payload=payload,
             )
-        except (ssl.SSLError, OSError, json.JSONDecodeError) as exc:
+        except (ssl.SSLError, OSError, ValueError, json.JSONDecodeError) as exc:
             latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
             auto_tripped = self.controller.record_handshake_failure(exc, target)
             return GatewayResponse(

@@ -13,6 +13,7 @@ This directory tracks significant architectural and cryptographic security decis
 | [ADR-0005](0005-multi-arch-ghcr-container-pipeline-and-provenance.md) | Multi-Arch Hardened Container Pipeline & GHCR Provenance | Accepted | Hardens a multi-stage non-root image, gates publishing on smoke tests and Trivy scans, and publishes signed `amd64`/`arm64` images to `ghcr.io`. |
 | [ADR-0006](0006-zero-cve-chainguard-distroless-and-auto-semver-tagging.md) | Zero-CVE Chainguard Distroless Base & Auto SemVer Tagging | Accepted | Migrates from `python:3.12-slim` (216 CVEs) to digest-pinned Chainguard distroless (**0 CVEs**, `uid=65532`, `--read-only`) and bumps `vX.Y.Z` image tags on every push. |
 | [ADR-0007](0007-csp-strict-interactive-browser-console-and-ephemeral-demo-mode.md) | CSP-Strict Interactive Browser Console & Ephemeral Demo Mode | Accepted | Adds a zero-dependency, CSP-strict interactive console (`./run_demo.sh --browser`), ephemeral temp state, real downgrade guardrail tester, and chain-preserving session reset. |
+| [ADR-0008](0008-control-plane-auth-enforcement-and-runtime-hardening.md) | Control-Plane Auth Enforcement, Bounded Resource Consumption & PKI Bundle Integrity | Accepted | Refuses or loudly warns on unauthenticated external binds, protects the audit trail with the Bearer gate, caps gateway response reads at 1 MiB, verifies PKI bundle integrity before reuse, and degrades gracefully on malformed flags or corrupted audit tails. |
 
 ## Compliance Gate
 

@@ -195,6 +195,43 @@ flowchart LR
     Obs --> Audit
 ```
 
+### Hardened Control-Plane Request & Auth Flow (ADR-0008)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as "Operator Browser"
+    participant CP as "control_server.py (:8080)"
+    participant KS as "KillSwitchController"
+    participant AU as "HashChainedAuditLogger (SHA-256)"
+
+    Note over CP: Startup guard — non-loopback bind without a token
+    CP->>CP: "_is_external_bind(host) and no admin_token?"
+    alt "TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN=1"
+        CP-->>B: "RuntimeError — refuses to start"
+    else "Warning-only mode"
+        CP->>CP: "Emit loud stderr warning (visible in container logs)"
+    end
+
+    B->>CP: "GET /api/v1/audit (no Authorization header)"
+    alt "admin_token configured"
+        CP-->>B: "401 Unauthorized (audit trail protected)"
+    else "No token configured (local demo)"
+        CP-->>B: "200 Audit events JSON"
+    end
+
+    B->>CP: "POST /api/v1/killswitch/trip + Bearer token"
+    CP->>CP: "hmac.compare_digest constant-time check"
+    CP->>KS: "trip(reason, actor, ticket_id)"
+    KS->>AU: "Append KILLSWITCH_TRIPPED_MANUAL (hash chain)"
+    KS-->>CP: "{state, profile, generation, event_hash}"
+    CP-->>B: "200 Result + status snapshot"
+
+    Note over CP: Gateway reads capped at 1 MiB (MAX_RESPONSE_BYTES)
+    B->>CP: "POST /api/v1/request"
+    CP-->>B: "200 Gateway response (bounded)"
+```
+
 ### Presenter-Paced Guided Tour Overlay Lifecycle
 
 ```mermaid

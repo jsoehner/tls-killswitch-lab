@@ -9,8 +9,13 @@ services:
       - "8080:8080"
       - "19443:19443"
     environment:
-      # Optional: set TLS_KILLSWITCH_ADMIN_TOKEN in your shell or .env to protect mutating POST endpoints
+      # REQUIRED for network-exposed deployments: set a strong random secret in your
+      # shell or .env (e.g. `openssl rand -hex 32`). The container refuses to start
+      # without it because the control plane binds 0.0.0.0 inside the container.
       TLS_KILLSWITCH_ADMIN_TOKEN: "${TLS_KILLSWITCH_ADMIN_TOKEN:-}"
+      # Secure default: enforce the token requirement above. Set to 0 only on a
+      # trusted, isolated LAN for quick local demos.
+      TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN: "${TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN:-1}"
       TLS_KILLSWITCH_FLAGS_PATH: /app/config/flags.json
       TLS_KILLSWITCH_AUDIT_LOG: /app/logs/tls_killswitch_audit.jsonl
     volumes:
@@ -31,7 +36,9 @@ services:
     container_name: tls-killswitch-flagd
     command: ["start", "--uri", "file:/etc/flagd/flagd.json"]
     ports:
-      - "8013:8013"
+      # Bind to loopback only: the lab app uses the file provider directly and
+      # never connects to flagd over the network; avoid exposing its gRPC port.
+      - "127.0.0.1:8013:8013"
     volumes:
       - ./config/flagd.json:/etc/flagd/flagd.json:ro
     security_opt:

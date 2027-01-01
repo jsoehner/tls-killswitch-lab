@@ -27,7 +27,7 @@ Rolling out strict TLS 1.3 occasionally hits real-world regressions: ossified mi
 | **CNCF OpenFeature Ready** | `FileBackedKillSwitchProvider` + `config/flagd.json` | Uses `openfeature-sdk` when installed; seamless stdlib fallback otherwise. |
 | **Isolated TLS 1.3 Canary Probes** | Disposable `TLS_1_3_STRICT` context (`3/3` consecutive pass gate) | Verifies upstream remediation *without* exposing live TLS 1.2 traffic to flapping. |
 | **Tamper-Evident Audit Log** | SHA-256 hash-chained JSONL (`audit_log.py`) | Detects edits, insertions, or deletions for SOC 2 / PCI-DSS / incident forensics. |
-| **Interactive Console & Metrics** | Stdlib HTTP dashboard (`:8080`) + Prometheus `/metrics` | Strict CSP, HSTS, `nosniff`, `DENY` headers; optional `TLS_KILLSWITCH_ADMIN_TOKEN`. |
+| **Interactive Console & Metrics** | Stdlib HTTP dashboard (`:8080`) + Prometheus `/metrics` | Strict CSP, HSTS, `nosniff`, `DENY` headers; `TLS_KILLSWITCH_ADMIN_TOKEN` protects mutating endpoints **and** the audit trail; external binds without a token are refused or loudly warned. |
 
 ---
 
@@ -89,7 +89,7 @@ Open `http://127.0.0.1:8080` to explore the CSP-strict interactive console featu
 - **Live Traffic Generator (1 req/s)** and chronological **Wire Handshake Stream**
 - **Policy Downgrade Guardrail Tester** (TLS 1.0, TLS 1.1, Static RSA, CBC/SHA-1, RC4, premature restore)
 - **Tabbed Forensics Panel** (filterable **SHA-256 Hash-Chained Audit Log** with row inspector, live **OpenFeature `flags.json`**, and **Prometheus `/metrics`**)
-- Optional in-memory **Bearer Token** unlock bar when `TLS_KILLSWITCH_ADMIN_TOKEN` is enabled
+- Optional in-memory **Bearer Token** unlock bar when `TLS_KILLSWITCH_ADMIN_TOKEN` is enabled (protects mutating `POST /api/v1/*` endpoints and `GET /api/v1/audit`)
 
 ![Guided Tour Overlay Dialogs](docs/images/tls-guided-tour-overlay.png)
 
@@ -108,8 +108,16 @@ docker run --rm --read-only --tmpfs /tmp ghcr.io/jsoehner/tls-killswitch-lab:lat
 docker run --rm -p 8080:8080 ghcr.io/jsoehner/tls-killswitch-lab:latest
 
 # Or start with the CNCF flagd OpenFeature sidecar (read_only: true)
+# NOTE: docker compose binds the control plane to 0.0.0.0, so it refuses to
+# start without a token by default. Set one first:
+export TLS_KILLSWITCH_ADMIN_TOKEN="$(openssl rand -hex 32)"
 docker compose up
 ```
+
+> **Security note:** When the control plane binds any non-loopback address, the server
+> warns on stderr if `TLS_KILLSWITCH_ADMIN_TOKEN` is unset. Set
+> `TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN=1` to turn that warning into a hard startup
+> failure (the default in `docker-compose.yml`).
 
 ### 4. Operate via `tlsctl` CLI
 
@@ -164,12 +172,12 @@ stateDiagram-v2
 
 ## Architecture Decisions (ADRs)
 
+- **[ADR-0008: Control-Plane Auth Enforcement, Bounded Resource Consumption & PKI Bundle Integrity](docs/adr/0008-control-plane-auth-enforcement-and-runtime-hardening.md)** — Refuses or loudly warns on unauthenticated external binds, protects the audit trail with the Bearer gate, caps gateway response reads at 1 MiB, and verifies PKI bundle integrity before reuse.
 - **[ADR-0007: CSP-Strict Interactive Browser Console & Ephemeral Demo Mode](docs/adr/0007-csp-strict-interactive-browser-console-and-ephemeral-demo-mode.md)** — Delivers a zero-dependency, strict-CSP browser walkthrough (`./run_demo.sh --browser`), ephemeral demo state, live guardrail tester, and chain-preserving reset.
 - **[ADR-0006: Zero-CVE Chainguard Distroless Base & Auto SemVer Tagging](docs/adr/0006-zero-cve-chainguard-distroless-and-auto-semver-tagging.md)** — Cuts image CVEs from `216 → 0` using digest-pinned Chainguard distroless (`uid=65532`, `--read-only`) and bumps `vX.Y.Z` image tags on every push.
 - **[ADR-0005: Multi-Arch Hardened Container Pipeline & GHCR Provenance](docs/adr/0005-multi-arch-ghcr-container-pipeline-and-provenance.md)** — Gates GHCR publishing on smoke tests and Trivy scans with multi-arch `amd64`/`arm64` manifests and SLSA provenance.
-- **[ADR-0004: Hash-Chained Audit Logging & Security Headers](docs/adr/0004-hash-chained-audit-logging-and-security-headers.md)** — Enforces SHA-256 hash-chained JSONL logs, optional Bearer token auth, and strict HTTP security headers.
 
-To browse all 7 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
+To browse all 8 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
 
 ---
 

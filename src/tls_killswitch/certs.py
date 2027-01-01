@@ -12,6 +12,7 @@ ECDSA P-384 (secp384r1) is preferred with optional RSA-4096 fallback.
 from __future__ import annotations
 
 import datetime as dt
+import hmac
 import ipaddress
 import os
 from dataclasses import dataclass
@@ -21,6 +22,11 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+try:  # Older cryptography versions may lack UnsupportedAlgorithm at this path.
+    from cryptography.exceptions import UnsupportedAlgorithm
+except ImportError:  # pragma: no cover
+    UnsupportedAlgorithm = ValueError  # type: ignore[misc, assignment]
 
 
 @dataclass(frozen=True)
@@ -46,6 +52,43 @@ def _key_is_valid_bundle(cert_dir: Path) -> bool:
     return all((cert_dir / name).is_file() for name in ("ca.crt", "server.crt", "server.key"))
 
 
+def _bundle_is_crypto_consistent(cert_dir: Path) -> bool:
+    """Verify a persisted bundle before reuse: CA actually signed the leaf, and
+    the private key matches the certificate's public key.
+
+    Without this check, a swapped or tampered bundle inside a writable runtime
+    cert directory would be silently trusted by the gateway and upstream.
+    """
+    try:
+        ca_cert = x509.load_pem_x509_certificate((cert_dir / "ca.crt").read_bytes())
+        server_cert = x509.load_pem_x509_certificate((cert_dir / "server.crt").read_bytes())
+        server_key = serialization.load_pem_private_key(
+            (cert_dir / "server.key").read_bytes(), password=None
+        )
+    except (OSError, ValueError, TypeError, UnsupportedAlgorithm):
+        return False
+
+    # 1) The leaf certificate must be signed by the persisted Root CA.
+    try:
+        server_cert.verify_directly_issued_by(ca_cert)
+    except Exception:
+        return False
+
+    # 2) The private key must correspond to the certificate's public key.
+    try:
+        cert_pub_pem = server_cert.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        key_pub_pem = server_key.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+    except (TypeError, UnsupportedAlgorithm, ValueError):
+        return False
+    return hmac.compare_digest(cert_pub_pem, key_pub_pem)
+
+
 def ensure_ephemeral_pki(
     cert_dir: Path,
     key_algorithm: str = "ecdsa-p384",
@@ -60,7 +103,7 @@ def ensure_ephemeral_pki(
     server_cert_path = cert_dir / "server.crt"
     server_key_path = cert_dir / "server.key"
 
-    if not force_regenerate and _key_is_valid_bundle(cert_dir):
+    if not force_regenerate and _key_is_valid_bundle(cert_dir) and _bundle_is_crypto_consistent(cert_dir):
         existing_cert = x509.load_pem_x509_certificate(server_cert_path.read_bytes())
         now = dt.datetime.now(dt.timezone.utc)
         if existing_cert.not_valid_after_utc > now + dt.timedelta(hours=1):

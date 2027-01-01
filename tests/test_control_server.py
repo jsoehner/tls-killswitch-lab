@@ -142,6 +142,95 @@ def test_optional_bearer_token_guard(tmp_path: Path) -> None:
             thread.join(timeout=3.0)
 
 
+def test_audit_endpoint_requires_bearer_token_when_configured(tmp_path: Path) -> None:
+    """Regression: the audit trail must not leak without credentials when a token is set."""
+    pki = ensure_ephemeral_pki(tmp_path / "certs")
+    fp = FileBackedKillSwitchProvider(tmp_path / "flags.json")
+    audit = HashChainedAuditLogger(tmp_path / "audit.jsonl")
+
+    with SimulatedUpstreamService(cert_file=pki.server_cert, key_file=pki.server_key, port=0) as upstream:
+        controller = KillSwitchController(
+            ca_cert=pki.ca_cert,
+            flag_provider=fp,
+            audit_logger=audit,
+            upstream_target=f"localhost:{upstream.port}",
+        )
+        gateway = TlsGatewayClient(controller, "127.0.0.1", upstream.port)
+        server, thread = start_control_server_in_thread(
+            host="127.0.0.1",
+            port=0,
+            controller=controller,
+            gateway=gateway,
+            upstream=upstream,
+            admin_token="audit-guard-token",
+        )
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            # Unauthenticated audit reads are rejected...
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                _http(f"{base}/api/v1/audit?limit=10")
+            assert exc_info.value.code == 401
+
+            # ...while authenticated reads succeed.
+            status, _, raw = _http(
+                f"{base}/api/v1/audit?limit=10",
+                headers={"Authorization": "Bearer audit-guard-token"},
+            )
+            assert status == 200
+            payload = json.loads(raw)
+            assert payload["verification"]["valid"] is True
+
+            # Status/metrics remain bootstrappable without a token (dashboard flow).
+            status, _, _ = _http(f"{base}/api/v1/status")
+            assert status == 200
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3.0)
+
+
+def test_require_admin_token_refuses_external_bind_without_token(tmp_path: Path, monkeypatch) -> None:
+    """Regression: an unauthenticated control plane must not bind external interfaces."""
+    pki = ensure_ephemeral_pki(tmp_path / "certs")
+    fp = FileBackedKillSwitchProvider(tmp_path / "flags.json")
+    audit = HashChainedAuditLogger(tmp_path / "audit.jsonl")
+    monkeypatch.setenv("TLS_KILLSWITCH_REQUIRE_ADMIN_TOKEN", "1")
+
+    with SimulatedUpstreamService(cert_file=pki.server_cert, key_file=pki.server_key, port=0) as upstream:
+        controller = KillSwitchController(
+            ca_cert=pki.ca_cert,
+            flag_provider=fp,
+            audit_logger=audit,
+            upstream_target=f"localhost:{upstream.port}",
+        )
+        gateway = TlsGatewayClient(controller, "127.0.0.1", upstream.port)
+        with pytest.raises(RuntimeError, match="TLS_KILLSWITCH_ADMIN_TOKEN"):
+            start_control_server_in_thread(
+                host="0.0.0.0",
+                port=0,
+                controller=controller,
+                gateway=gateway,
+                upstream=upstream,
+                admin_token="",
+            )
+
+        # Loopback binds remain allowed without a token (local demo default).
+        server, thread = start_control_server_in_thread(
+            host="127.0.0.1",
+            port=0,
+            controller=controller,
+            gateway=gateway,
+            upstream=upstream,
+            admin_token="",
+        )
+        try:
+            assert server.admin_token in ("", None)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3.0)
+
+
 def test_guardrail_tester_and_demo_reset(tmp_path: Path) -> None:
     pki = ensure_ephemeral_pki(tmp_path / "certs")
     fp = FileBackedKillSwitchProvider(tmp_path / "flags.json")
