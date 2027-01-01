@@ -116,3 +116,16 @@ Generate a strong token with `openssl rand -hex 32` and export it before `tlsctl
 - **Bounded gateway reads:** upstream responses are capped at 1 MiB (`MAX_RESPONSE_BYTES` in `gateway.py`); exceeding the cap aborts the connection and feeds the circuit-breaker failure counter instead of buffering unbounded data.
 - **PKI bundle integrity:** before reusing a persisted certificate bundle, `certs.py` verifies the leaf was signed by the persisted Root CA and that `server.key` matches `server.crt`; a swapped key or rogue certificate triggers full regeneration.
 - **Graceful degradation:** malformed integer flag values fall back to safe defaults, and a corrupted audit-log tail warns on stderr and resumes from genesis — the hash chain then visibly reports `TAMPERED` on the next `tlsctl audit verify` instead of the process crashing.
+
+### Q19. Is there a narrated version of the demo video?
+Yes. [`docs/videos/tls-killswitch-demo-narrated.mp4`](videos/tls-killswitch-demo-narrated.mp4) (3:52, 5.8 MB, 1280×720 H.264 + AAC) speaks every overlay dialog aloud — 13 edge-tts voice-over segments covering the intro, all 6 stages, the handshake-failure and canary-probe flash dialogs, and the forensics outro — and each dialog now drops a **bouncing, theme-colored arrow pointer** plus a glow spotlight on the console section it explains (visible to live console users too, per [ADR-0009](adr/0009-narrated-demo-video-pipeline-and-presenter-pointer-overlays.md)).
+
+Regenerate both artifacts locally (dev-only dependencies, installed in the project venv):
+```bash
+uv pip install --python .venv/bin/python playwright edge-tts
+.venv/bin/python scripts/generate_narration.py                 # cached MP3s + durations.json
+.venv/bin/python scripts/record_demo_video.py \
+    --output docs/videos/tls-killswitch-demo-narrated.mp4 \
+    --narration-dir docs/videos/narration
+```
+Pipeline details, the segment timeline, and troubleshooting (edge-tts 403/1006 backoff, static-hold frame capture) live in [docs/videos/NARRATION.md](videos/NARRATION.md).

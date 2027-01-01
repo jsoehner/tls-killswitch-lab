@@ -1,0 +1,86 @@
+{
+  "voice": "en-US-AriaNeural",
+  "rate": "+0%",
+  "lead_s": 0.35,
+  "trailing_s": 0.55,
+  "segments": [
+    {
+      "id": "intro",
+      "step": null,
+      "file": "audio/00_intro.mp3",
+      "text": "Welcome to the TLS kill switch lab: a runtime kill switch for TLS 1.3 with instant, zero-restart fallback to TLS 1.2, isolated canary probes, and a hash-chained audit log. Let's run the six-stage auto-play tour."
+    },
+    {
+      "id": "s1",
+      "step": "STAGE 1 / 6",
+      "file": "audio/01_stage1_healthy.mp3",
+      "text": "Stage one: healthy baseline. A live request negotiated TLS 1.3, and perfect forward secrecy verified. Strict TLS 1.3 is the strongest setting, but middleboxes or vendor bugs can break it without warning, so a governed kill switch is pre-installed to fail back in milliseconds."
+    },
+    {
+      "id": "s2_outage",
+      "step": "STAGE 2 / 6 · OUTAGE",
+      "file": "audio/02_stage2_outage.mp3",
+      "text": "Stage two, outage injected. We simulated a vendor patch or middlebox that suddenly refuses TLS 1.3 client hellos. Every strict request now fails with a protocol-version alert: a customer-facing outage. Watch as three consecutive real handshake failures trip the circuit breaker, with zero restarts."
+    },
+    {
+      "id": "s2_fail1",
+      "step": "STAGE 2 / 6 · FAILURE 1/3",
+      "file": "audio/03_stage2_failure1.mp3",
+      "text": "Handshake failure, one of three. The upstream immediately rejected the strict TLS 1.3 request."
+    },
+    {
+      "id": "s2_fail2",
+      "step": "STAGE 2 / 6 · FAILURE 2/3",
+      "file": "audio/04_stage2_failure2.mp3",
+      "text": "Handshake failure, two of three. The circuit breaker is counting consecutive failures."
+    },
+    {
+      "id": "s2_autotrip",
+      "step": "STAGE 2 / 6 · AUTO-TRIP",
+      "file": "audio/05_stage2_autotrip.mp3",
+      "text": "Auto-trip: after three real failures, the dynamic SSL context manager atomically swapped the gateway to the TLS 1.2 forward-secret fallback. Zero restarts, zero weak ciphers: bounds pinned to TLS 1.2 only, with strong authenticated-encryption suites. A naive rollback would take minutes and risk reintroducing broken protocols."
+    },
+    {
+      "id": "s3",
+      "step": "STAGE 3 / 6",
+      "file": "audio/06_stage3_availability.mp3",
+      "text": "Stage three: availability restored. The very next live request succeeds against the same broken upstream: zero process restart. The gateway now speaks TLS 1.2 with an explicit allowlist of forward-secret cipher suites, so uptime returns while perfect forward secrecy stays verified."
+    },
+    {
+      "id": "s4",
+      "step": "STAGE 4 / 6",
+      "file": "audio/07_stage4_guardrails.mp3",
+      "text": "Stage four: guardrails hold. While live traffic stays safe on TLS 1.2, we tested three safety checks. The isolated canary failed: zero of three passes. A premature restore was rejected with HTTP four-oh-nine. And a static RSA downgrade was blocked by policy, protecting perfect forward secrecy."
+    },
+    {
+      "id": "s5_probe1",
+      "step": "STAGE 5 / 6 · PROBE 1/3",
+      "file": "audio/08_stage5_probe1.mp3",
+      "text": "Upstream patched. Canary probe one of three, running safely off the live traffic path."
+    },
+    {
+      "id": "s5_probe2",
+      "step": "STAGE 5 / 6 · PROBE 2/3",
+      "file": "audio/09_stage5_probe2.mp3",
+      "text": "Canary probe two of three. Live customer traffic never left the safe fallback."
+    },
+    {
+      "id": "s5_ready",
+      "step": "STAGE 5 / 6 · READY",
+      "file": "audio/10_stage5_ready.mp3",
+      "text": "Stage five, ready. All three consecutive canary probes passed, with zero exposure to live traffic. The recovery gate is satisfied, so TLS 1.3 promotion is now authorized for the final stage."
+    },
+    {
+      "id": "s6",
+      "step": "STAGE 6 / 6 · COMPLETE",
+      "file": "audio/11_stage6_complete.mp3",
+      "text": "Stage six, complete. Live traffic is back on strict TLS 1.3: zero restarts, zero weak ciphers. And every trip, failure, probe, and policy block is linked by S-H-A hashes from genesis to head, making the audit chain tamper-evident and verified valid."
+    },
+    {
+      "id": "outro",
+      "step": null,
+      "file": "audio/12_outro_forensics.mp3",
+      "text": "The audit hash chain is verified valid. Click any row to open the inspector: every event linked by hash from genesis to head, giving tamper-evident proof for incident review."
+    }
+  ]
+}

@@ -41,6 +41,8 @@ No runtime needed — watch all 6 stages execute with real OpenSSL handshakes, c
 
 > **[Play or download `docs/videos/tls-killswitch-demo.mp4` (2.2 MB, 1280x720 H.264)](docs/videos/tls-killswitch-demo.mp4)** — Re-record anytime with `python3 scripts/record_demo_video.py`.
 
+Prefer a guided listen? The **narrated version** (`docs/videos/tls-killswitch-demo-narrated.mp4`, 3:52, 5.8 MB) speaks every overlay dialog aloud and adds bouncing **arrow pointers + spotlight highlights** marking the console section each dialog explains — see [docs/videos/NARRATION.md](docs/videos/NARRATION.md) and [ADR-0009](docs/adr/0009-narrated-demo-video-pipeline-and-presenter-pointer-overlays.md).
+
 ### 1. Run the 6-Stage Real-Wire Demo (with GHCR & SLSA Pre-Flight)
 
 ```bash
@@ -172,12 +174,12 @@ stateDiagram-v2
 
 ## Architecture Decisions (ADRs)
 
+- **[ADR-0009: Narrated Demo Video Pipeline & Presenter Pointer Overlays](docs/adr/0009-narrated-demo-video-pipeline-and-presenter-pointer-overlays.md)** — Speaks every overlay dialog aloud via cached edge-tts clips, drives narration-paced recording with drift-free muxing, and adds bouncing arrow pointers + spotlight highlights tying each dialog to its console section.
 - **[ADR-0008: Control-Plane Auth Enforcement, Bounded Resource Consumption & PKI Bundle Integrity](docs/adr/0008-control-plane-auth-enforcement-and-runtime-hardening.md)** — Refuses or loudly warns on unauthenticated external binds, protects the audit trail with the Bearer gate, caps gateway response reads at 1 MiB, and verifies PKI bundle integrity before reuse.
 - **[ADR-0007: CSP-Strict Interactive Browser Console & Ephemeral Demo Mode](docs/adr/0007-csp-strict-interactive-browser-console-and-ephemeral-demo-mode.md)** — Delivers a zero-dependency, strict-CSP browser walkthrough (`./run_demo.sh --browser`), ephemeral demo state, live guardrail tester, and chain-preserving reset.
 - **[ADR-0006: Zero-CVE Chainguard Distroless Base & Auto SemVer Tagging](docs/adr/0006-zero-cve-chainguard-distroless-and-auto-semver-tagging.md)** — Cuts image CVEs from `216 → 0` using digest-pinned Chainguard distroless (`uid=65532`, `--read-only`) and bumps `vX.Y.Z` image tags on every push.
-- **[ADR-0005: Multi-Arch Hardened Container Pipeline & GHCR Provenance](docs/adr/0005-multi-arch-ghcr-container-pipeline-and-provenance.md)** — Gates GHCR publishing on smoke tests and Trivy scans with multi-arch `amd64`/`arm64` manifests and SLSA provenance.
 
-To browse all 8 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
+To browse all 9 architectural decisions and validation rules, visit [docs/adr/README.md](docs/adr/README.md).
 
 ---
 

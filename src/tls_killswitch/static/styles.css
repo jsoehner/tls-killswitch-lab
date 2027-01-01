@@ -816,6 +816,33 @@ code {
   box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.65), 0 0 28px rgba(139, 92, 246, 0.32);
 }
 
+/* Presenter pointer: animated arrow marking the section the dialog references */
+.tour-arrow-marker {
+  position: absolute;
+  top: -0.8rem;
+  right: 1.35rem;
+  z-index: 30;
+  width: 0;
+  height: 0;
+  border-left: 13px solid transparent;
+  border-right: 13px solid transparent;
+  border-top: 17px solid var(--blue);
+  filter: drop-shadow(0 2px 7px rgba(0, 0, 0, 0.5));
+  animation: tour-arrow-bounce 0.85s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.tour-arrow-success { border-top-color: var(--green); }
+.tour-arrow-failure { border-top-color: var(--red); }
+.tour-arrow-fallback { border-top-color: var(--amber); }
+.tour-arrow-canary { border-top-color: var(--blue); }
+.tour-arrow-guardrail { border-top-color: #8b5cf6; }
+
+@keyframes tour-arrow-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(7px); }
+}
+
 /* Floating non-blocking Presenter Tour Overlay Dialog */
 .tour-overlay {
   position: fixed;

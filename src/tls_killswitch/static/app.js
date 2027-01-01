@@ -95,6 +95,8 @@ function setBanner(text, isError) {
 
 function clearSpotlight() {
   if (appState.spotlightEl) {
+    const arrow = appState.spotlightEl.querySelector(".tour-arrow-marker");
+    if (arrow) arrow.remove();
     appState.spotlightEl.classList.remove(
       "tour-spotlight",
       "spotlight-success",
@@ -113,6 +115,11 @@ function applySpotlight(sectionId, theme) {
   const el = document.getElementById(sectionId);
   if (!el) return;
   el.classList.add("tour-spotlight", "spotlight-" + (theme || "canary"));
+  // Animated arrow marker showing which section the dialog points to.
+  const arrow = document.createElement("div");
+  arrow.className = "tour-arrow-marker tour-arrow-" + (theme || "canary");
+  arrow.setAttribute("aria-hidden", "true");
+  el.appendChild(arrow);
   appState.spotlightEl = el;
   el.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -268,6 +275,16 @@ function waitForReader(theme, customLabel) {
       updateDisplay();
     }, 250);
   });
+}
+
+// Transitional status dialogs (failure/probe progress) are short in timed mode
+// but must respect the reader in manual (pace 0) mode so narration can hold them.
+async function waitForFlashReader(theme, manualLabel) {
+  if (getTourPaceMs() === 0) {
+    await waitForReader(theme, manualLabel || "Manual pace — click Next Step when ready");
+    return;
+  }
+  await new Promise((r) => setTimeout(r, Math.max(950, Math.round(getTourPaceMs() * 0.45))));
 }
 
 function maybeShowManualOverlay(opts) {
@@ -1007,7 +1024,7 @@ async function runAutoPlayTour() {
           progressSegments: i * 2,
           countdownText: "Collecting failure " + i + "/3…",
         });
-        await new Promise((r) => setTimeout(r, 1100));
+        await waitForFlashReader("failure", "Collecting failure " + i + "/3…");
       }
     }
     if (appState.tourAbortRequested) return;
@@ -1100,7 +1117,7 @@ async function runAutoPlayTour() {
           progressSegments: i * 2,
           countdownText: "Running isolated probe " + i + "/3…",
         });
-        await new Promise((r) => setTimeout(r, 950));
+        await waitForFlashReader("canary", "Running isolated probe " + i + "/3…");
       }
     }
     if (appState.tourAbortRequested) return;

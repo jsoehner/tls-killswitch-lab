@@ -1,0 +1,106 @@
+[
+  {
+    "id": "intro",
+    "step": "",
+    "title": "",
+    "t_rel": 0.0,
+    "file": "audio/00_intro.mp3",
+    "audio_dur": 16.944
+  },
+  {
+    "id": "s1",
+    "step": "STAGE 1 / 6",
+    "title": "Healthy TLS 1.3 Steady State",
+    "t_rel": 19.67237070200008,
+    "file": "audio/01_stage1_healthy.mp3",
+    "audio_dur": 21.456
+  },
+  {
+    "id": "s2_outage",
+    "step": "STAGE 2 / 6 \u00b7 OUTAGE",
+    "title": "Upstream Regressed to TLS 1.2 Only",
+    "t_rel": 42.78232387299977,
+    "file": "audio/02_stage2_outage.mp3",
+    "audio_dur": 22.344
+  },
+  {
+    "id": "s2_fail1",
+    "step": "STAGE 2 / 6 \u00b7 FAILURE 1/3",
+    "title": "Real TLS 1.3 Handshake Error (1 of 3)",
+    "t_rel": 66.67965428299976,
+    "file": "audio/03_stage2_failure1.mp3",
+    "audio_dur": 8.4
+  },
+  {
+    "id": "s2_fail2",
+    "step": "STAGE 2 / 6 \u00b7 FAILURE 2/3",
+    "title": "Real TLS 1.3 Handshake Error (2 of 3)",
+    "t_rel": 76.54704134799977,
+    "file": "audio/04_stage2_failure2.mp3",
+    "audio_dur": 6.84
+  },
+  {
+    "id": "s2_autotrip",
+    "step": "STAGE 2 / 6 \u00b7 AUTO-TRIP",
+    "title": "Circuit Breaker Tripped -> Zero-Restart Fallback",
+    "t_rel": 84.83204231899981,
+    "file": "audio/05_stage2_autotrip.mp3",
+    "audio_dur": 24.84
+  },
+  {
+    "id": "s3",
+    "step": "STAGE 3 / 6",
+    "title": "Availability Restored on Strict TLS 1.2 (PFS)",
+    "t_rel": 111.2221384250006,
+    "file": "audio/06_stage3_availability.mp3",
+    "audio_dur": 20.784
+  },
+  {
+    "id": "s4",
+    "step": "STAGE 4 / 6",
+    "title": "Premature Restore & Weak Ciphers Blocked",
+    "t_rel": 133.5410128150006,
+    "file": "audio/07_stage4_guardrails.mp3",
+    "audio_dur": 24.312
+  },
+  {
+    "id": "s5_probe1",
+    "step": "STAGE 5 / 6 \u00b7 PROBE 1/3",
+    "title": "Verifying Recovery Safely Off Live Traffic",
+    "t_rel": 159.42789496500063,
+    "file": "audio/08_stage5_probe1.mp3",
+    "audio_dur": 7.056
+  },
+  {
+    "id": "s5_probe2",
+    "step": "STAGE 5 / 6 \u00b7 PROBE 2/3",
+    "title": "Verifying Recovery Safely Off Live Traffic",
+    "t_rel": 167.938111941,
+    "file": "audio/09_stage5_probe2.mp3",
+    "audio_dur": 6.528
+  },
+  {
+    "id": "s5_ready",
+    "step": "STAGE 5 / 6 \u00b7 READY",
+    "title": "3/3 Isolated TLS 1.3 Canary Probes Passed",
+    "t_rel": 175.90367615100058,
+    "file": "audio/10_stage5_ready.mp3",
+    "audio_dur": 15.744
+  },
+  {
+    "id": "s6",
+    "step": "STAGE 6 / 6 \u00b7 COMPLETE",
+    "title": "TLS 1.3 Restored & Audit Hash Chain Verified",
+    "t_rel": 193.17050800800007,
+    "file": "audio/11_stage6_complete.mp3",
+    "audio_dur": 20.136
+  },
+  {
+    "id": "outro",
+    "step": "",
+    "title": "",
+    "t_rel": 217.5804704860002,
+    "file": "audio/12_outro_forensics.mp3",
+    "audio_dur": 11.904
+  }
+]
